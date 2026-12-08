@@ -51,6 +51,7 @@
 
     @media all and (max-width: 768px) {
       margin: 0 5px 10px;
+      flex-direction: column;
     }
   }
 
@@ -59,6 +60,16 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 4px;
+
+    @media all and (max-width: 768px) {
+      justify-content: space-evenly;
+      width: 100%;
+
+      li {
+        display: flex;
+        flex: 1;
+      }
+    }
 
     button {
       display: block;
@@ -71,6 +82,7 @@
       font-family: inherit;
       font-size: 16px;
       user-select: none;
+      flex: 1;
 
       &:hover {
         background: color.adjust(#2c4f91, $lightness: 15%);
