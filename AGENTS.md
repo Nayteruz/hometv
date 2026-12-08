@@ -23,7 +23,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 - **Data Fetching**: `@tanstack/vue-query` is used for async API calls (`useQuery`, `useInfiniteQuery`). Query keys include `['collections']`, `['filmInfo', id]`, `['filmExtras', id]`.
 - **Styling**: SCSS (Sass) with `<style scoped lang="scss">`. Global CSS custom properties defined in `src/variables.css`. Prettier config in `.prettierrc` (single quotes, 2-space indent, semicolons).
 - **Authentication**: Firebase Auth with **email/password** authentication (NOT Google sign-in — the Google button exists in UI but handler is a stub). Firebase Firestore stores user data (lists, profile, API keys).
-- **PWA / Offline**: Service worker via `register-service-worker` + custom `sw.js` in `public/`. `manifest.json` for installable PWA. Enabled only in production mode.
+- **PWA / Offline**: `vite-plugin-pwa` (Workbox, `registerType: 'autoUpdate'`) + `manifest.json`. Регистрация service worker, периодическая проверка обновлений и аварийный сброс кэша — в `src/pwa.ts`. PWA работает только в production-сборке.
 - **External APIs**:
   - **Kinopoisk Unofficial API** (v2.2) — primary movie data source. Wrapper in `src/components/api.ts`. Requires `VITE_API_FILM_LIST_KEY`.
   - **Video player aggregators** — 11 streaming sources configured in `src/components/const.ts` (`PLAYER_LABELS`):
@@ -41,7 +41,7 @@ src/
 ├── App.vue                  — Root layout: HeaderFilm, GenreList, RouterView with KeepAlive, ToTop, NavigationByKeys
 ├── variables.css            — CSS custom properties (colors, wrapper-width)
 ├── env.d.ts                 — Vue SFC type declarations
-├── registerServiceWorker.js — PWA service worker registration (prod only)
+├── pwa.ts                   — Регистрация service worker, проверка обновлений, сброс кэша
 ├── components/
 │   ├── api.ts               — Kinopoisk API client (fetch wrapper, ApiError class, all endpoints)
 │   ├── const.ts             — App constants: keyboard keys, breakpoints, player URLs, page titles, router paths
