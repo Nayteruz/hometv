@@ -27,7 +27,8 @@
         </li>
         <li>
           <div class="item" @click="reloadPage">
-            <IconReload />Перезагрузить
+            <IconReload />
+            {{ isReloading ? 'Обновление…' : 'Обновить приложение' }}
           </div>
         </li>
       </ul>
@@ -44,9 +45,18 @@
   import IconClock from '@/components/icons/IconClock.vue';
   import IconWillWatch from '@/components/icons/IconVolumeHigh.vue';
   import { ROUTER_PAGES } from '../const';
+  import { resetAppCache } from '@/pwa';
+  import { ref } from 'vue';
 
-  const reloadPage = () => {
-    document.location.reload();
+  const isReloading = ref(false);
+
+  const reloadPage = async () => {
+    if (isReloading.value) {
+      return;
+    }
+
+    isReloading.value = true;
+    await resetAppCache();
   };
 </script>
 

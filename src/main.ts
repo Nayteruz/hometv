@@ -7,6 +7,7 @@ import App from '@/App.vue';
 import router from '@/router';
 import mitt from 'mitt';
 import '@/plugins/index';
+import { registerPwa } from '@/pwa';
 import type { EventsEmitter } from './types';
 
 interface GlobalEvents extends Record<EventsEmitter, any> {}
@@ -21,3 +22,4 @@ app.use(router);
 
 app.provide('emitter', emitter);
 app.mount('#app');
+registerPwa();

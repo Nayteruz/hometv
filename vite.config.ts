@@ -8,20 +8,12 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: 'auto',
+      // Регистрация живёт в src/pwa.ts: нужны периодические проверки обновлений
+      injectRegister: null,
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallback: '/hometv/index.html',
-        navigationPreload: false,
-        runtimeCaching: [
-          {
-            urlPattern: /\/hometv\/index\.html$/,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'html-cache',
-            },
-          },
-        ],
+        cleanupOutdatedCaches: true,
       },
     }),
   ],
