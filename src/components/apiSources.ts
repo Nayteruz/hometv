@@ -2,7 +2,7 @@ import type { Genre } from '@/stores/types';
 import type { IFilmEntity } from '@/types';
 import type { ApiVersion } from './apiVersion';
 import { api } from './api';
-import { seenaApi } from './seenaApi';
+import { seenaApi, type ISeenaCollectionsParams } from './seenaApi';
 
 export interface ICollectionsPage {
   items: IFilmEntity[];
@@ -12,7 +12,10 @@ export interface ICollectionsPage {
 
 export interface IApiClient {
   getGenres(): Promise<Genre[]>;
-  getCollections(page?: number): Promise<ICollectionsPage>;
+  getCollections(
+    page?: number,
+    params?: ISeenaCollectionsParams,
+  ): Promise<ICollectionsPage>;
   searchFilms(params: {
     query: string;
     genreId: number | null;

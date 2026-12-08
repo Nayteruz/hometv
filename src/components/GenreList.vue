@@ -3,7 +3,7 @@
     <ul class="genres">
       <li
         :class="{ active: isActive(genre.id) }"
-        v-for="genre in filmStore.genres"
+        v-for="genre in visibleGenres"
         :key="genre.id"
       >
         <span @click="setGenre(genre.id)">
@@ -17,13 +17,36 @@
 <script setup lang="ts">
   import { useFilmStore } from '@/stores/filmStore';
   import { useSettingsStore } from '@/stores/settingsStore';
-  import { onMounted, watch } from 'vue';
+  import { computed, onMounted, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
+  import { ROUTER_PAGES } from '@/components/const';
+  import { getCatalogMediaType } from '@/components/mainCatalogs';
 
   const route = useRoute();
   const router = useRouter();
   const filmStore = useFilmStore();
   const settingsStore = useSettingsStore();
+
+  // На главной v2 жанр фильтрует витрину на месте, без перехода.
+  const isHomeV2 = computed(
+    () =>
+      route.name === ROUTER_PAGES.HOME.name &&
+      settingsStore.apiVersion === 'v2',
+  );
+
+  // У фильмов и сериалов разные наборы жанров TMDB — показываем
+  // только те, что подходят к активному каталогу.
+  const visibleGenres = computed(() => {
+    if (!isHomeV2.value) {
+      return filmStore.genres;
+    }
+
+    const mediaType = getCatalogMediaType(filmStore.mainCatalog);
+
+    return filmStore.genres.filter(
+      (genre) => !genre.mediaTypes || genre.mediaTypes.includes(mediaType),
+    );
+  });
 
   const isActive = (genreId: number) => {
     return Number(filmStore.genreId) === Number(genreId);
@@ -36,6 +59,11 @@
       filmStore.genreId = genreId;
     }
     filmStore.pageNum = 1;
+
+    if (isHomeV2.value) {
+      return;
+    }
+
     router.push({
       name: 'searchPage',
       query: filmStore.searchQuery,
@@ -47,7 +75,7 @@
   }
 
   onMounted(async () => {
-    filmStore.genreId = Number(route.query.genres);
+    filmStore.genreId = Number(route.query.genres) || null;
     await getGenreList();
   });
 

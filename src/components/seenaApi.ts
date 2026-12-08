@@ -1,6 +1,10 @@
 import { FILM_TYPE_LABELS } from '@/stores/const';
 import type { Genre } from '@/stores/types';
 import type { IFilmEntity } from '@/types';
+import type {
+  CollectionsSort,
+  SeenaCatalogId,
+} from '@/components/mainCatalogs';
 
 const DEFAULT_BASE = 'https://spider01.com/api';
 
@@ -53,6 +57,12 @@ interface ISeenaCatalogResponse {
   data?: ISeenaCatalogItem[];
   count?: number;
   has_more?: boolean;
+}
+
+export interface ISeenaCollectionsParams {
+  catalog?: SeenaCatalogId;
+  sort?: CollectionsSort;
+  genreId?: number | null;
 }
 
 interface ISeenaVoice {
@@ -181,23 +191,38 @@ const request = async <T>(url: string): Promise<T> => {
   return (await response.json()) as T;
 };
 
-const toGenre = (genre: ISeenaGenre): Genre => ({
+const toGenre = (genre: ISeenaGenre, mediaType: 'movie' | 'tv'): Genre => ({
   id: Number(genre.id),
   genre: TMDB_GENRE_LABELS[genre.id] ?? genre.name,
+  mediaTypes: [mediaType],
 });
 
-const mergeGenres = (...lists: ISeenaGenre[][]): Genre[] => {
+interface IGenreBlock {
+  list: ISeenaGenre[];
+  mediaType: 'movie' | 'tv';
+}
+
+const mergeGenres = (blocks: IGenreBlock[]): Genre[] => {
   const unique = new Map<number, Genre>();
 
-  for (const list of lists) {
+  for (const { list, mediaType } of blocks) {
     for (const item of list) {
-      const genre = toGenre(item);
+      const genre = toGenre(item, mediaType);
 
-      if (!Number.isFinite(genre.id) || unique.has(genre.id)) {
+      if (!Number.isFinite(genre.id)) {
         continue;
       }
 
-      unique.set(genre.id, genre);
+      const existing = unique.get(genre.id);
+
+      if (!existing) {
+        unique.set(genre.id, genre);
+        continue;
+      }
+
+      if (existing.mediaTypes && !existing.mediaTypes.includes(mediaType)) {
+        existing.mediaTypes.push(mediaType);
+      }
     }
   }
 
@@ -498,7 +523,10 @@ export const seenaApi = {
   async getGenres(): Promise<Genre[]> {
     const data = await request<ISeenaMetadata>(`${base}/catalog/metadata`);
 
-    return mergeGenres(data.genres?.movie ?? [], data.genres?.tv ?? []);
+    return mergeGenres([
+      { list: data.genres?.movie ?? [], mediaType: 'movie' },
+      { list: data.genres?.tv ?? [], mediaType: 'tv' },
+    ]);
   },
 
   async searchFilms({
@@ -589,12 +617,17 @@ export const seenaApi = {
 
   async getCollections(
     page = 1,
+    params: ISeenaCollectionsParams = {},
   ): Promise<{ items: IFilmEntity[]; total: number; totalPages: number }> {
     const safePage = Math.max(1, Math.trunc(page) || 1);
-    const url = new URL(`${base}/catalog/all_movies`);
+    const url = new URL(`${base}/catalog/${params.catalog ?? 'all_movies'}`);
     url.searchParams.set('limit', String(PAGE_SIZE));
     url.searchParams.set('offset', String((safePage - 1) * PAGE_SIZE));
-    url.searchParams.set('sort', 'popularity');
+    url.searchParams.set('sort', params.sort ?? 'popularity');
+
+    if (params.genreId) {
+      url.searchParams.set('genre_ids', String(params.genreId));
+    }
 
     const data = await request<ISeenaCatalogResponse>(url.toString());
     const total = Number(data.count ?? 0);

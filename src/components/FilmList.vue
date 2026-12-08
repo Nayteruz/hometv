@@ -2,7 +2,7 @@
   <div :class="['films__wrap', { loading: loading }]">
     <ul
       :class="['films__list', { 'height-auto': heightItemAuto }]"
-      v-if="props.items.length"
+      v-if="props.items.length || props.showPreload"
     >
       <FilmItem
         v-for="(film, index) in props.items"

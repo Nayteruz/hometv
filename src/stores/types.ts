@@ -1,5 +1,6 @@
 import type { IFilmEntity } from '@/types';
 import type { ApiVersion } from '@/components/apiVersion';
+import type { SeenaCatalogId } from '@/components/mainCatalogs';
 import { getAuth, type User as FirebaseUser } from 'firebase/auth';
 
 export interface AppUser extends FirebaseUser {
@@ -23,6 +24,9 @@ export interface IAuthStoreState {
 export interface Genre {
   id: number;
   genre: string;
+  // Источник v2 отдаёт отдельные наборы для фильмов и сериалов;
+  // у Кинопоиска (v1) тип не заполняется.
+  mediaTypes?: Array<'movie' | 'tv'>;
 }
 
 interface FocusIds {
@@ -66,6 +70,7 @@ export interface IFilmStoreState {
   genreId: number | null;
   genres: Genre[];
   genresVersion: ApiVersion | null;
+  mainCatalog: SeenaCatalogId;
   searchInputText: string;
   filmPageId: number;
   currentFocusIndex: number;

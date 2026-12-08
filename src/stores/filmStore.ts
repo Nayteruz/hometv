@@ -1,11 +1,13 @@
 import { defineStore } from 'pinia';
 import { getApiClient } from '@/components/apiSources';
 import type { ApiVersion } from '@/components/apiVersion';
+import { DEFAULT_CATALOG_ID } from '@/components/mainCatalogs';
 import { useSettingsStore } from './settingsStore';
 import type { Genre, IFilmStoreState } from './types';
 
 const LEGACY_GENRES_KEY = 'genres';
-const genresCacheKey = (version: ApiVersion) => `genres:${version}`;
+// Суффикс схемы: кэш без mediaTypes (до появления табов) больше не читаем.
+const genresCacheKey = (version: ApiVersion) => `genres:${version}:media`;
 
 const readGenresCache = (version: ApiVersion): Genre[] | null => {
   try {
@@ -52,6 +54,7 @@ export const useFilmStore = defineStore('filmStore', {
     genreId: null,
     genres: [],
     genresVersion: null,
+    mainCatalog: DEFAULT_CATALOG_ID,
     searchInputText: '',
     filmPageId: 0,
     currentFocusIndex: -1,
