@@ -3,7 +3,7 @@
     <template #icon>
       <IconUser class="icon" />
     </template>
-      <template #content>
+    <template #content>
       <div class="registration-wrap--pop">
         <LogoutComponent v-if="authStore.firebaseUser" />
         <SignInComponent v-else-if="formView === 'sign'" @setForm="setForm" />
@@ -11,6 +11,7 @@
           v-else-if="formView === 'reg'"
           @setForm="setForm"
         />
+        <ApiVersionSelect />
       </div>
     </template>
   </PopupContainer>
@@ -24,6 +25,7 @@
   import LogoutComponent from './LogoutComponent.vue';
   import { useAuthStore } from '@/stores/authStore';
   import PopupContainer from '../PopupContainer.vue';
+  import ApiVersionSelect from '../Header/ApiVersionSelect.vue';
 
   const authStore = useAuthStore();
   const formView = ref('sign');

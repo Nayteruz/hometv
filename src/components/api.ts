@@ -1,8 +1,12 @@
 // src/components/api.ts
 // Centralised API client and helper utilities
 
-import type { IFiltersData } from '@/stores/types';
-import { getFilmEntity, getFilmEntityList } from '@/stores/utils';
+import type { Genre, IFiltersData } from '@/stores/types';
+import {
+  filterGenres,
+  getFilmEntity,
+  getFilmEntityList,
+} from '@/stores/utils';
 import type { IFilmEntity } from '@/types';
 
 // ---------- Configuration ----------
@@ -63,6 +67,11 @@ export const api = {
     return fetchJson(ENDPOINTS.filters);
   },
 
+  async getGenres(): Promise<Genre[]> {
+    const data = await fetchJson(ENDPOINTS.filters);
+    return filterGenres(data?.genres ?? []);
+  },
+
   async getFilmInfo(id: number): Promise<IFilmEntity> {
     const data = await fetchJson(ENDPOINTS.filmInfo(id));
     return getFilmEntity(data);
@@ -101,5 +110,27 @@ export const api = {
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
     const data = await fetchJson(url.toString());
     return { ...data, items: wrapList(data, getFilmEntity) } as T;
+  },
+
+  async searchFilms({
+    query,
+    genreId,
+    page = 1,
+  }: {
+    query: string;
+    genreId: number | null;
+    page?: number;
+  }): Promise<{ items: IFilmEntity[]; totalPages: number }> {
+    const url = new URL(ENDPOINTS.search);
+    if (query) url.searchParams.set('keyword', query);
+    if (genreId) url.searchParams.set('genres', String(genreId));
+    url.searchParams.set('page', String(Math.max(1, page)));
+
+    const data = await fetchJson(url.toString());
+
+    return {
+      items: wrapList(data, getFilmEntity),
+      totalPages: Number(data?.totalPages ?? 0),
+    };
   },
 };

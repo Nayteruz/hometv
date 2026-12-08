@@ -29,17 +29,23 @@
   import SelectDropdown from '@/components/FilmPage/SelectDropdown.vue';
   import { episodeTitle, fetchKinovibe } from '@/components/kinovibeApi';
   import { getLastWatched, setLastWatched } from '@/components/kinovibeStorage';
+  import { PLYR_CONTROLS, PLYR_I18N } from '@/components/FilmPage/plyrConfig';
 
   const SEEK_SECONDS = 10;
   const SINGLE_CLICK_DELAY_MS = 220;
 
+  const props = defineProps<{
+    filmId?: number;
+  }>();
+
   const route = useRoute();
-  const filmId = Number(route.params.id) || 0;
+  const routeFilmId = Number(route.params.id) || 0;
+  const filmId = computed(() => props.filmId || routeFilmId);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['kinovibe', filmId],
-    queryFn: () => fetchKinovibe(filmId),
-    enabled: filmId > 0,
+    queryKey: computed(() => ['kinovibe', filmId.value]),
+    queryFn: () => fetchKinovibe(filmId.value),
+    enabled: computed(() => filmId.value > 0),
   });
 
   const seasonIndex = ref(0);
@@ -246,7 +252,7 @@
     data,
     (result) => {
       if (result?.type !== 'tv') return;
-      const saved = getLastWatched(filmId);
+      const saved = getLastWatched(filmId.value);
       if (!saved) return;
 
       const index = result.seasons.findIndex(
@@ -266,7 +272,7 @@
     if (result?.type !== 'tv') return;
     const seasonNumber = result.seasons[season]?.season;
     if (seasonNumber === undefined) return;
-    setLastWatched(filmId, { season: seasonNumber, episode });
+    setLastWatched(filmId.value, { season: seasonNumber, episode });
   });
 
   watch(
@@ -279,32 +285,8 @@
       if (!player) {
         player = new Plyr(videoEl.value, {
           seekTime: SEEK_SECONDS,
-          controls: [
-            'play-large',
-            'play',
-            'progress',
-            'current-time',
-            'mute',
-            'volume',
-            'settings',
-            'pip',
-            'fullscreen',
-          ],
-          i18n: {
-            play: 'Воспроизвести',
-            pause: 'Пауза',
-            mute: 'Выключить звук',
-            unmute: 'Включить звук',
-            enterFullscreen: 'Полноэкранный режим',
-            exitFullscreen: 'Выйти из полноэкранного режима',
-            settings: 'Настройки',
-            speed: 'Скорость',
-            normal: 'Обычная',
-            pip: 'Картинка в картинке',
-            volume: 'Громкость',
-            currentTime: 'Текущее время',
-            duration: 'Длительность',
-          },
+          controls: PLYR_CONTROLS,
+          i18n: PLYR_I18N,
         });
         player.on('ready', () => {
           if (!player) return;

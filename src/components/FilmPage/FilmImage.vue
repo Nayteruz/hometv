@@ -1,8 +1,17 @@
 <template>
   <div class="image">
-    <div class="icon-actions">
-      <FavoriteActionButton class="favorite" :id="actionId" :film="filmInfo" />
-      <WatchActionButton class="watch" :id="actionId" />
+    <div :class="['icon-actions', { 'is-seena': !showActions }]">
+      <FavoriteActionButton
+        v-if="showActions"
+        class="favorite"
+        :id="actionId"
+        :film="filmInfo"
+      />
+      <WatchActionButton
+        v-if="showActions && !isSeena"
+        class="watch"
+        :id="actionId"
+      />
       <FilmRating :rating="filmInfo?.rating || 0" class="rating" />
     </div>
     <img 
@@ -19,15 +28,19 @@
   import FilmRating from '../FilmRating.vue';
   import WatchActionButton from '../WatchActionButton.vue';
   import type { IFilmEntity } from '@/types';
+  import { SEENA_SOURCE } from '@/stores/utils';
   import NoPoster from '../icons/NoPoster.jpg';
 
-  interface IFIlmImageProps {
-    filmInfo: IFilmEntity | undefined;
-  }
-
-  const props = defineProps<IFIlmImageProps>();
+  const props = withDefaults(
+    defineProps<{
+      filmInfo?: IFilmEntity;
+      showActions?: boolean;
+    }>(),
+    { showActions: true },
+  );
 
   const filmInfo = computed(() => props.filmInfo);
+  const isSeena = computed(() => filmInfo.value?.source === SEENA_SOURCE);
   const actionId = computed(() =>
     Number(filmInfo.value?.id ?? 0),
   );
@@ -66,6 +79,10 @@
     display: flex;
     align-items: center;
     gap: 10px;
+
+    &.is-seena {
+      justify-content: flex-end;
+    }
   }
 
   .favorite {

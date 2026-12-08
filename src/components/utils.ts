@@ -28,32 +28,11 @@ export const getFilmRating = (
   return '∞';
 };
 
-export const hasId = (list: IFilmEntity[], id: number) => {
-  if (!Array.isArray(list) || list.length === 0 || !id) {
-    return false;
-  }
-
-  const listMap = new Map(
-    list.map(
-      (film: IFilmEntity & { kinopoiskId?: number; filmId?: number }) => [
-        Number(film?.kinopoiskId || film?.filmId || film?.id),
-        film,
-      ],
-    ),
-  );
-
-  return listMap.has(Number(id));
-};
-
 export const extractIframeSrc = (
   name: IPlayerLabel,
   data: any,
 ): string | null => {
   switch (name) {
-    case PLAYER_LABELS.Bugall:
-      return data.status === 'success' && data.data?.iframe
-        ? data.data.iframe
-        : null;
     case PLAYER_LABELS.Coll:
       return data.results?.[0]?.iframe_url || null;
     case PLAYER_LABELS.Kodi:

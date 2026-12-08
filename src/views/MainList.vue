@@ -15,18 +15,22 @@
   import { useRouter } from 'vue-router';
   import { useInfiniteQuery } from '@tanstack/vue-query';
   import { useFilmStore } from '@/stores/filmStore';
+  import { useSettingsStore } from '@/stores/settingsStore';
   import FilmList from '@/components/FilmList.vue';
   import PaginationList from '@/components/PaginationList.vue';
   import { pagesTitle } from '@/components/const';
-  import { api } from '@/components/api';
+  import { getApiClient } from '@/components/apiSources';
 
   const filmStore = useFilmStore();
+  const settingsStore = useSettingsStore();
   const emitter = inject('emitter') as any;
   const router = useRouter();
+  const apiVersion = computed(() => settingsStore.apiVersion);
 
   const { data, isFetching, fetchNextPage, hasNextPage } = useInfiniteQuery({
-    queryKey: ['collections'],
-    queryFn: ({ pageParam = 1 }) => api.getCollections(pageParam),
+    queryKey: computed(() => ['collections', apiVersion.value]),
+    queryFn: ({ pageParam = 1 }) =>
+      getApiClient(apiVersion.value).getCollections(pageParam),
     getNextPageParam: (lastPage, allPages) => {
       const nextPage = allPages.length + 1;
       return nextPage <= lastPage.totalPages ? nextPage : undefined;

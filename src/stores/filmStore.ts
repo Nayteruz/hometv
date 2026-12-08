@@ -1,14 +1,48 @@
 import { defineStore } from 'pinia';
-import { api } from '@/components/api';
-import { filterGenres } from './utils';
-import type { IFilmStoreState } from './types';
+import { getApiClient } from '@/components/apiSources';
+import type { ApiVersion } from '@/components/apiVersion';
+import { useSettingsStore } from './settingsStore';
+import type { Genre, IFilmStoreState } from './types';
+
+const LEGACY_GENRES_KEY = 'genres';
+const genresCacheKey = (version: ApiVersion) => `genres:${version}`;
+
+const readGenresCache = (version: ApiVersion): Genre[] | null => {
+  try {
+    const raw =
+      localStorage.getItem(genresCacheKey(version)) ??
+      (version === 'v1' ? localStorage.getItem(LEGACY_GENRES_KEY) : null);
+
+    if (!raw) {
+      return null;
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+
+    if (!Array.isArray(parsed) || !parsed.length) {
+      return null;
+    }
+
+    localStorage.setItem(genresCacheKey(version), raw);
+    return parsed as Genre[];
+  } catch {
+    return null;
+  }
+};
+
+const writeGenresCache = (version: ApiVersion, genres: Genre[]) => {
+  try {
+    localStorage.setItem(genresCacheKey(version), JSON.stringify(genres));
+  } catch {
+    // localStorage может быть недоступен — просто не кэшируем
+  }
+};
 
 export const useFilmStore = defineStore('filmStore', {
   state: (): IFilmStoreState => ({
     apiKey: import.meta.env.VITE_API_FILM_LIST_KEY,
     apiAloha: import.meta.env.VITE_API_ALOHA_KEY,
     apiHDBV: import.meta.env.VITE_API_HDTV_KEY,
-    apiBugall: import.meta.env.VITE_API_BUGALL,
     apiVeoVeo: import.meta.env.VITE_API_VEOVEO,
     apiColl: import.meta.env.VITE_API_COLL,
     apiVideoSeed: import.meta.env.VITE_API_VIDEOSEED,
@@ -17,6 +51,7 @@ export const useFilmStore = defineStore('filmStore', {
     limit: 20,
     genreId: null,
     genres: [],
+    genresVersion: null,
     searchInputText: '',
     filmPageId: 0,
     currentFocusIndex: -1,
@@ -63,28 +98,29 @@ export const useFilmStore = defineStore('filmStore', {
       this.isShowLastSearchList = value;
     },
     async getGenreList() {
-      if (this.genres.length) {
+      const version = useSettingsStore().apiVersion;
+
+      if (this.genres.length && this.genresVersion === version) {
         return this.genres;
       }
 
-      const stored = localStorage.getItem('genres');
-      if (stored) {
-        try {
-          this.genres = JSON.parse(stored);
-          return this.genres;
-        } catch (e) {
-          console.warn('Corrupted genres in localStorage, clearing', e);
-          localStorage.removeItem('genres');
-        }
+      const cached = readGenresCache(version);
+      if (cached) {
+        this.genres = cached;
+        this.genresVersion = version;
+        return this.genres;
       }
 
       try {
-        const data = await api.getFilters();
-        this.genres = filterGenres(data.genres);
-        localStorage.setItem('genres', JSON.stringify(this.genres));
+        const genres = await getApiClient(version).getGenres();
+        this.genres = genres;
+        this.genresVersion = version;
+        writeGenresCache(version, genres);
         return this.genres;
       } catch (error) {
         console.error('Error loading genres', error);
+        this.genres = [];
+        this.genresVersion = version;
         return [];
       }
     },

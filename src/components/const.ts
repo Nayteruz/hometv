@@ -18,7 +18,6 @@ export const breakpoints = {
 
 export const PLAYER_LABELS = {
   Alloha: 'Alloha',
-  Bugall: 'Bugall',
   Collaps: 'Collaps',
   Collaps2: 'Collaps2',
   VeoVeo: 'VeoVeo',
@@ -39,8 +38,6 @@ export const players: Record<
 > = {
   [PLAYER_LABELS.Alloha]: (id: number, api: string) =>
     `https://harald-as.newplayjj.com/?kp=${id}&token=${api}`,
-  [PLAYER_LABELS.Bugall]: (id: number, api?: string) =>
-    `https://api.apbugall.org/?kp=${id}&token=${api}`,
   [PLAYER_LABELS.Collaps]: (id: number) =>
     `https://api.atomics.ws/embed/kp/${id}`,
   [PLAYER_LABELS.Collaps2]: (id: number) =>
@@ -66,7 +63,6 @@ export const players: Record<
 // Игроки, для которых URL — это API (нужно сходить и достать iframe из ответа)
 
 export const API_PLAYERS = new Set<string>([
-  PLAYER_LABELS.Bugall,
   PLAYER_LABELS.Coll,
   PLAYER_LABELS.Kodi,
   PLAYER_LABELS.HDVB,
@@ -76,7 +72,6 @@ export const API_KEY_MAP: Partial<Record<IPlayerLabel, keyof IFilmStoreState>> =
   {
     [PLAYER_LABELS.Alloha]: 'apiAloha',
     [PLAYER_LABELS.HDVB]: 'apiHDBV',
-    [PLAYER_LABELS.Bugall]: 'apiBugall',
     [PLAYER_LABELS.VeoVeo]: 'apiVeoVeo',
     [PLAYER_LABELS.Coll]: 'apiColl',
     [PLAYER_LABELS.VideoSeeD]: 'apiVideoSeed',

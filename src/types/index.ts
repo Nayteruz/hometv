@@ -16,7 +16,8 @@ export interface IFilmEntity {
   startYear?: number;
   endYear?: number | null;
   allohaToken?: string;
-  source?: 'alloha';
+  source?: 'alloha' | 'seena';
+  mediaType?: 'movie' | 'tv';
   iframe?: string;
 }
 

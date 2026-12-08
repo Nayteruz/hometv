@@ -3,31 +3,34 @@
     <h3>{{ props.title }}</h3>
     <ul>
       <li v-for="genre in props.genres" :key="genre">
-        <span @click="changeGenre(genre)">{{ genre }}</span>
+        <span :class="{ 'is-static': !clickable }" @click="changeGenre(genre)">{{
+          genre
+        }}</span>
       </li>
     </ul>
   </div>
 </template>
 
 <script setup lang="ts">
-  import type { Genre } from '@/stores/types';
+  import { useFilmStore } from '@/stores/filmStore';
   import { useRouter } from 'vue-router';
 
   const router = useRouter();
+  const filmStore = useFilmStore();
 
   const props = withDefaults(
-    defineProps<{ genres: string[]; title: string }>(),
+    defineProps<{ genres: string[]; title: string; clickable?: boolean }>(),
     {
       title: 'Жанры',
       genres: () => [],
+      clickable: true,
     }
   );
 
   const changeGenre = (name: string) => {
-    const genres = JSON.parse(
-      localStorage.getItem('genres') || '[]'
-    ) as Genre[];
-    const id = genres.filter((g) => g.genre === name)?.[0]?.id || -1;
+    if (!props.clickable) return;
+
+    const id = filmStore.genres.find((genre) => genre.genre === name)?.id ?? -1;
     window.scrollTo(0, 0);
     router.push({ name: 'searchPage', query: { genres: id } });
   };
@@ -54,6 +57,14 @@
 
         &:hover {
           background: #4371c6;
+        }
+
+        &.is-static {
+          cursor: default;
+
+          &:hover {
+            background: #2c4f91;
+          }
         }
       }
     }

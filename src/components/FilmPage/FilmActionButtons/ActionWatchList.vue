@@ -2,7 +2,7 @@
   <ButtonBlue
     :class="['button', { selected: isSelected }]"
     :size="20"
-    @click="toggleAction"
+    @click="toggle"
     :disabled="isLoading"
   >
     <span class="loading-round" v-if="isLoading"></span>
@@ -11,35 +11,21 @@
 </template>
 
 <script setup lang="ts">
-  import { api } from '@/components/api';
   import ButtonBlue from '@/components/ButtonBlue.vue';
   import IconWillWatch from '@/components/icons/IconVolumeHigh.vue';
-  import { hasId } from '@/components/utils';
-  import { useAuthStore } from '@/stores/authStore';
-  import { useUserListsStore } from '@/stores/userListsStore';
-  import { computed, ref } from 'vue';
+  import { useListAction } from '@/composables/useListAction';
+  import type { IFilmEntity } from '@/types';
 
-  const props = withDefaults(defineProps<{ id: number }>(), { id: 0 });
+  const props = withDefaults(
+    defineProps<{ id?: number; film?: IFilmEntity }>(),
+    { id: 0 },
+  );
 
-  const authStore = useAuthStore();
-  const filmLists = useUserListsStore();
-  const isSelected = computed(() => hasId(filmLists.watchList, props.id));
-  const isLoading = ref(false);
-
-  async function toggleAction() {
-    if (!authStore.firebaseUser) {
-      alert('Необходима авторизация');
-      return;
-    }
-    isLoading.value = true;
-    if (!isSelected.value) {
-      const data = await api.getFilmInfo(props.id);
-      await filmLists.addWatchList(await data);
-    } else {
-      await filmLists.removeWatchList(props.id);
-    }
-    isLoading.value = false;
-  }
+  const { isSelected, isLoading, toggle } = useListAction({
+    list: 'watchList',
+    film: () => props.film,
+    id: () => props.id,
+  });
 </script>
 
 <style scoped>

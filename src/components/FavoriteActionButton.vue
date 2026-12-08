@@ -2,71 +2,27 @@
   <span class="favorite-icon">
     <span class="loading-round" v-if="isLoading"></span>
     <IconFavorite
-      :class="{ active: isFavorite }"
-      @click.prevent="toggleFavorite"
+      :class="{ active: isSelected }"
+      @click.prevent="toggle"
     />
   </span>
 </template>
 
 <script setup lang="ts">
-  import { computed, ref } from 'vue';
   import IconFavorite from '@/components/icons/IconFavorite.vue';
-  import { useAuthStore } from '@/stores/authStore';
-  import { useUserListsStore } from '@/stores/userListsStore';
-  import { api } from '@/components/api';
-  import { hasId } from '@/components/utils';
-  import {
-    allohaFilmKey,
-    filmForStorage,
-    isAllohaFilm,
-  } from '@/components/allohaSearch';
+  import { useListAction } from '@/composables/useListAction';
   import type { IFilmEntity } from '@/types';
 
   const props = withDefaults(
-    defineProps<{ id: number; film?: IFilmEntity }>(),
+    defineProps<{ id?: number; film?: IFilmEntity }>(),
     { id: 0 },
   );
 
-  const isLoading = ref(false);
-  const authStore = useAuthStore();
-  const filmLists = useUserListsStore();
-  const allohaFilm = computed(() =>
-    isAllohaFilm(props.film) ? props.film : undefined,
-  );
-  const isFavorite = computed(() => {
-    const film = allohaFilm.value;
-    if (!film) return hasId(filmLists.favorites, props.id);
-
-    const key = allohaFilmKey(film);
-    return filmLists.favorites.some(
-      (item) => isAllohaFilm(item) && allohaFilmKey(item) === key,
-    );
+  const { isSelected, isLoading, toggle } = useListAction({
+    list: 'favorites',
+    film: () => props.film,
+    id: () => props.id,
   });
-
-  async function toggleFavorite() {
-    if (!authStore.firebaseUser) {
-      alert('Необходима авторизация');
-      return;
-    }
-    isLoading.value = true;
-    try {
-      const film = allohaFilm.value;
-      if (!isFavorite.value) {
-        if (film) {
-          await filmLists.addFavorite(filmForStorage(film));
-        } else {
-          const data = await api.getFilmInfo(props.id);
-          await filmLists.addFavorite(await data);
-        }
-      } else if (film) {
-        await filmLists.removeFavorite(allohaFilmKey(film));
-      } else {
-        await filmLists.removeFavorite(props.id);
-      }
-    } finally {
-      isLoading.value = false;
-    }
-  }
 </script>
 
 <style scoped lang="scss">

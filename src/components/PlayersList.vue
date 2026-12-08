@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="player-container">
-      <div class="player-select">
+      <div v-if="!hideList" class="player-select">
         <div class="player-name-list">
           <AlternativePlayer
             v-if="alternative"
@@ -60,8 +60,22 @@
 
   const LEAD_PLAYER = 'alloha-direct';
 
-  const props = defineProps<{
-    alternative?: boolean;
+  const props = withDefaults(
+    defineProps<{
+      alternative?: boolean;
+      filmId?: number;
+      autoLoad?: boolean;
+      /** Скрыть собственный список кнопок: выбор приходит извне. */
+      hideList?: boolean;
+      /** Плееры, которые не показываем (например, в источнике v2). */
+      exclude?: IPlayerLabel[];
+      modelValue?: IPlayerLabel | null;
+    }>(),
+    { autoLoad: true },
+  );
+
+  const emit = defineEmits<{
+    'update:modelValue': [value: IPlayerLabel | null];
   }>();
 
   const filmStore = useFilmStore();
@@ -70,14 +84,31 @@
   const kpFromAlternative = ref(0);
   provide(playersFrameKey, playerList);
   const filmId = computed(
-    () => kpFromAlternative.value || Number(route.params.id) || 0,
+    () =>
+      kpFromAlternative.value ||
+      props.filmId ||
+      Number(route.params.id) ||
+      0,
   );
 
   const playersData = ref<IPlayerData[]>([]);
   const loadingPlayers = ref<Record<IPlayerLabel, boolean>>(
     {} as Record<IPlayerLabel, boolean>,
   );
-  const selectedPlayer = ref<IPlayerLabel | typeof LEAD_PLAYER | null>(null);
+  const innerPlayer = ref<IPlayerLabel | typeof LEAD_PLAYER | null>(null);
+
+  const isControlled = computed(() => props.modelValue !== undefined);
+  const selectedPlayer = computed<IPlayerLabel | typeof LEAD_PLAYER | null>({
+    get: () =>
+      isControlled.value ? (props.modelValue ?? null) : innerPlayer.value,
+    set: (value) => {
+      if (isControlled.value) {
+        emit('update:modelValue', value === LEAD_PLAYER ? null : value);
+      } else {
+        innerPlayer.value = value;
+      }
+    },
+  });
 
   const getPlayerByName = (name: IPlayerLabel) =>
     playersData.value.find((p) => p.name === name);
@@ -153,8 +184,13 @@
     }
   };
 
+  // Часть плееров недоступна для конкретного источника (например, Alloha в v2).
+  const visibleNames = computed(() =>
+    PLAYER_NAMES.filter((name) => !props.exclude?.includes(name)),
+  );
+
   const initializePlayersData = () => {
-    playersData.value = PLAYER_NAMES.map((name) => ({
+    playersData.value = visibleNames.value.map((name) => ({
       name,
       iframeSrc: null,
       loading: false,
@@ -164,13 +200,39 @@
   };
 
   const preloadFirstPlayer = async () => {
+    // При управлении извне грузим только выбранный плеер.
+    if (isControlled.value) {
+      if (props.modelValue) {
+        await loadPlayer(props.modelValue);
+      }
+      return;
+    }
     if (props.alternative) {
       selectedPlayer.value = LEAD_PLAYER;
       return;
     }
-    selectedPlayer.value = PLAYER_NAMES[0] || null;
-    await loadPlayer(PLAYER_NAMES[0]);
+    if (!props.autoLoad) {
+      selectedPlayer.value = null;
+      return;
+    }
+    const first = visibleNames.value[0] ?? null;
+    selectedPlayer.value = first;
+    await loadPlayer(first ?? undefined);
   };
+
+  watch(
+    () => props.modelValue,
+    (name) => {
+      if (!name) return;
+
+      const playerData = getPlayerByName(name);
+      if (!playerData || playerData.loaded || playerData.loading) {
+        return;
+      }
+
+      loadPlayer(name);
+    },
+  );
 
   watch(filmId, (id) => filmStore.setFilmPageId(id));
 

@@ -14,33 +14,40 @@
       </svg>
     </button>
     <div v-if="open" class="select__drop">
-      <button
-        v-for="option in options"
-        :key="option.value"
-        type="button"
-        class="select__drop-item"
-        :class="{ active: option.value === modelValue }"
-        @click="choose(option.value)"
-      >
-        {{ option.label }}
-      </button>
+      <template v-for="(option, index) in options" :key="option.value">
+        <div
+          v-if="option.group && option.group !== options[index - 1]?.group"
+          class="select__group"
+        >
+          {{ option.group }}
+        </div>
+        <button
+          type="button"
+          class="select__drop-item"
+          :class="{ active: option.value === modelValue }"
+          @click="choose(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </template>
     </div>
   </div>
 </template>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="V extends string | number">
   import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
   interface IOption {
-    value: number;
+    value: V;
     label: string;
+    group?: string;
   }
 
   const props = defineProps<{
     options: IOption[];
   }>();
 
-  const modelValue = defineModel<number>({ required: true });
+  const modelValue = defineModel<V>({ required: true });
 
   const root = ref<HTMLElement | null>(null);
   const open = ref(false);
@@ -51,7 +58,7 @@
         ?.label ?? ''
   );
 
-  const choose = (value: number) => {
+  const choose = (value: V) => {
     modelValue.value = value;
     open.value = false;
   };
@@ -117,6 +124,31 @@
     background: #13284d;
     border-radius: 5px;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+
+    &::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.25);
+      border-radius: 3px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+  }
+
+  .select__group {
+    padding: 8px 12px 4px;
+    color: #8fa6c8;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: default;
+    flex-shrink: 0;
   }
 
   .select__drop-item {
@@ -127,6 +159,7 @@
     color: #fff;
     cursor: pointer;
     font-size: 14px;
+    flex-shrink: 0;
 
     &:hover,
     &.active {

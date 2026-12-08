@@ -2,7 +2,7 @@
   <ButtonBlue
     :class="['button', { selected: isSelected }]"
     :size="20"
-    @click="toggleFavorite"
+    @click="toggle"
     :disabled="isLoading"
   >
     <span class="loading-round" v-if="isLoading"></span>
@@ -11,62 +11,21 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref } from 'vue';
-  import { api } from '@/components/api.ts';
   import ButtonBlue from '@/components/ButtonBlue.vue';
   import IconFavorite from '@/components/icons/IconFavorite.vue';
-  import { hasId } from '@/components/utils.ts';
-  import {
-    allohaFilmKey,
-    filmForStorage,
-    isAllohaFilm,
-  } from '@/components/allohaSearch';
-  import { useAuthStore } from '@/stores/authStore';
-  import { useUserListsStore } from '@/stores/userListsStore';
+  import { useListAction } from '@/composables/useListAction';
   import type { IFilmEntity } from '@/types';
 
-  const props = defineProps<{ id: number; film?: IFilmEntity }>();
-
-  const authStore = useAuthStore();
-  const filmLists = useUserListsStore();
-  const allohaFilm = computed(() =>
-    isAllohaFilm(props.film) ? props.film : undefined,
+  const props = withDefaults(
+    defineProps<{ id?: number; film?: IFilmEntity }>(),
+    { id: 0 },
   );
-  const isSelected = computed(() => {
-    const film = allohaFilm.value;
-    if (!film) return hasId(filmLists.favorites, props.id);
 
-    const key = allohaFilmKey(film);
-    return filmLists.favorites.some(
-      (item) => isAllohaFilm(item) && allohaFilmKey(item) === key,
-    );
+  const { isSelected, isLoading, toggle } = useListAction({
+    list: 'favorites',
+    film: () => props.film,
+    id: () => props.id,
   });
-  const isLoading = ref(false);
-
-  async function toggleFavorite() {
-    if (!authStore.firebaseUser) {
-      alert('Необходима авторизация');
-      return;
-    }
-    isLoading.value = true;
-    try {
-      const film = allohaFilm.value;
-      if (!isSelected.value) {
-        if (film) {
-          await filmLists.addFavorite(filmForStorage(film));
-        } else {
-          const data = await api.getFilmInfo(props.id);
-          await filmLists.addFavorite(await data);
-        }
-      } else if (film) {
-        await filmLists.removeFavorite(allohaFilmKey(film));
-      } else {
-        await filmLists.removeFavorite(props.id);
-      }
-    } finally {
-      isLoading.value = false;
-    }
-  }
 </script>
 
 <style scoped>

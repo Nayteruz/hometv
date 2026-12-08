@@ -9,11 +9,6 @@ export const isAllohaFilm = (film?: IFilmEntity | null): film is IFilmEntity =>
 export const allohaFilmKey = (film: IFilmEntity) =>
   film.allohaToken || String(film.id);
 
-export const filmForStorage = (film: IFilmEntity): IFilmEntity =>
-  Object.fromEntries(
-    Object.entries(film).filter(([, value]) => value !== undefined),
-  ) as IFilmEntity;
-
 const allohaFilms = new Map<string, IFilmEntity>();
 
 export const findAllohaFilm = (token: string): IFilmEntity | undefined =>

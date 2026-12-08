@@ -8,6 +8,7 @@
   import FilmRating from '@/components/FilmRating.vue';
   import type { IFilmEntity } from '@/types';
   import { getFilmPageTitle } from '@/components/utils';
+  import { V2_SOURCE } from '@/components/apiVersion';
   import { ALLOHA_SOURCE } from '@/components/allohaSearch';
   import NoPoster from '../icons/NoPoster.jpg';
 
@@ -29,6 +30,7 @@
     () => props.currentIndex === filmStore.currentFocusIndex,
   );
   const filmName = computed(() => getFilmPageTitle(props.itemFilm));
+  const isSeena = computed(() => props.itemFilm.source === 'seena');
   const id = computed(() =>
     typeof props.itemFilm.id === 'number' ? props.itemFilm.id : 0,
   );
@@ -36,18 +38,33 @@
   const allohaQueryName = computed(
     () => filmStore.searchInputText.trim() || props.itemFilm.name,
   );
-  const filmLocation = computed(() => ({
-    name: 'filmPage' as const,
-    params: { id: pageId.value },
-    query:
-      props.itemFilm.source === ALLOHA_SOURCE
-        ? { source: ALLOHA_SOURCE, name: allohaQueryName.value }
-        : {},
-  }));
+  const filmLocation = computed(() => {
+    if (isSeena.value) {
+      return {
+        name: 'filmPage' as const,
+        params: { id: props.itemFilm.id },
+        query: {
+          source: V2_SOURCE,
+          type: props.itemFilm.mediaType ?? 'movie',
+        },
+      };
+    }
+
+    return {
+      name: 'filmPage' as const,
+      params: { id: pageId.value },
+      query:
+        props.itemFilm.source === ALLOHA_SOURCE
+          ? { source: ALLOHA_SOURCE, name: allohaQueryName.value }
+          : {},
+    };
+  });
   const filmHref = computed(() => router.resolve(filmLocation.value).href);
   const isFocusedOnHover = ref(false);
 
-  const isUnwatch = computed(() => filmLists.isSkipped(id.value));
+  const isUnwatch = computed(
+    () => !isSeena.value && filmLists.isSkipped(id.value),
+  );
 
   const goToPageFilm = () => {
     router.push(filmLocation.value);
@@ -205,6 +222,10 @@
     background-color: rgba(0, 0, 0, 0.1);
     border-radius: 8px 8px 0 0;
     padding: 5px;
+
+    &.is-seena {
+      justify-content: flex-end;
+    }
   }
 
   .favorite {
@@ -234,9 +255,9 @@
     ref="itemRef"
   >
     <a :href="filmHref" class="card-link" @click.prevent="goToPageFilm"></a>
-    <div class="icon-actions">
+    <div :class="['icon-actions', { 'is-seena': isSeena }]">
       <FavoriteActionButton class="favorite" :id="id" :film="itemFilm" />
-      <WatchActionButton class="watch" :id="id" />
+      <WatchActionButton v-if="!isSeena" class="watch" :id="id" />
       <FilmRating :rating="props.itemFilm.rating" :isRating="props.isRating" />
     </div>
     <div class="image-wrapper">

@@ -7,10 +7,12 @@
   import { useRoute } from 'vue-router';
   import { useQuery } from '@tanstack/vue-query';
   import { api } from '@/components/api';
+  import { seenaApi } from '@/components/seenaApi';
   import ButtonBack from '@/components/ButtonBack.vue';
   import FilmImage from '@/components/FilmPage/FilmImage.vue';
   import FilmGenres from '@/components/FilmPage/FilmGenres.vue';
   import { getFilmPageTitle } from '@/components/utils';
+  import { V2_SOURCE } from '@/components/apiVersion';
   import PreloadCard from '@/components/PreloadCard.vue';
   import {
     ALLOHA_SOURCE,
@@ -18,6 +20,8 @@
     findAllohaFilm,
     isAllohaFilm,
   } from '@/components/allohaSearch';
+
+  const SEENA_SOURCE = V2_SOURCE;
 
   const authStore = useAuthStore();
   const filmLists = useUserListsStore();
@@ -32,6 +36,14 @@
   const isAlloha = computed(
     () => routeParam(route.query.source) === ALLOHA_SOURCE,
   );
+  const isSeena = computed(
+    () => routeParam(route.query.source) === SEENA_SOURCE,
+  );
+  const isKpId = computed(
+    () =>
+      !isAlloha.value && !isSeena.value && /^\d+$/.test(rawId.value),
+  );
+
   const cachedAlloha = computed(() => {
     if (!isAlloha.value) return undefined;
     const token = rawId.value;
@@ -48,8 +60,15 @@
       routeParam(route.query.name).trim() || cachedAlloha.value?.name || ''
     );
   });
-  const isKpId = computed(() => !isAlloha.value && /^\d+$/.test(rawId.value));
+
   const filmId = computed(() => (isKpId.value ? Number(rawId.value) : 0));
+  const seenaId = computed(() =>
+    isSeena.value ? Number(rawId.value) || 0 : 0,
+  );
+  const seenaType = computed<'movie' | 'tv' | undefined>(() => {
+    const type = routeParam(route.query.type);
+    return type === 'tv' || type === 'movie' ? type : undefined;
+  });
 
   const {
     data: filmInfo,
@@ -62,7 +81,7 @@
     enabled: isKpId,
   });
 
-  const { data: similars } = useQuery({
+  const { data: v1Similars } = useQuery({
     queryKey: computed(() => ['filmExtras', filmId.value]),
     queryFn: () =>
       Promise.allSettled([
@@ -79,9 +98,43 @@
     enabled: isKpId,
   });
 
-  const pageFilm = computed(() => cachedAlloha.value ?? filmInfo.value);
-  const showPreload = computed(() => !isAlloha.value && isLoading.value);
-  const showError = computed(() => !isAlloha.value && isError.value);
+  const {
+    data: seenaInfo,
+    isLoading: isSeenaLoading,
+    isError: isSeenaError,
+    error: seenaError,
+  } = useQuery({
+    queryKey: computed(() => [
+      'seenaFilmInfo',
+      seenaId.value,
+      seenaType.value,
+    ]),
+    queryFn: () => seenaApi.getFilmInfo(seenaId.value, seenaType.value),
+    enabled: computed(() => isSeena.value && seenaId.value > 0),
+  });
+
+  const pageFilm = computed(() =>
+    cachedAlloha.value ?? (isSeena.value ? seenaInfo.value : filmInfo.value),
+  );
+
+  const similarFilms = computed(() =>
+    isSeena.value ? (seenaInfo.value?.similar ?? []) : (v1Similars.value ?? []),
+  );
+
+  const isLoadingInfo = computed(() =>
+    isSeena.value ? isSeenaLoading.value : isLoading.value,
+  );
+  const isErrorInfo = computed(() =>
+    isSeena.value ? isSeenaError.value : isError.value,
+  );
+  const errorValue = computed(() =>
+    isSeena.value ? seenaError.value : error.value,
+  );
+
+  const showPreload = computed(
+    () => !isAlloha.value && isLoadingInfo.value,
+  );
+  const showError = computed(() => !isAlloha.value && isErrorInfo.value);
   const showMissing = computed(
     () =>
       !isAlloha.value &&
@@ -96,6 +149,8 @@
   );
 
   const isUnwatch = computed(() => {
+    if (isSeena.value) return false;
+
     const rawId =
       pageFilm.value?.kinopoiskId ||
       pageFilm.value?.filmId ||
@@ -104,9 +159,28 @@
     return filmLists.isSkipped(typeof rawId === 'number' ? rawId : 0);
   });
 
+  // Для v2 переиспользуем существующие плееры, только если у фильма есть
+  // Кинопоиск-ID (debug.kinopoisk_id в карточке Seena).
+  const playerFilmId = computed(() => {
+    if (!isSeena.value) return undefined;
+
+    const kp = pageFilm.value?.kinopoiskId;
+    return typeof kp === 'number' && kp > 0 ? kp : undefined;
+  });
+  const seenaStreams = computed(() =>
+    isSeena.value ? seenaInfo.value?.streams : undefined,
+  );
+  const canShowPlayers = computed(
+    () =>
+      !isSeena.value ||
+      !!seenaStreams.value?.streams.length ||
+      !!seenaStreams.value?.seasons?.length ||
+      !!playerFilmId.value,
+  );
+
   const errorMessage = computed(() => {
-    if (!error.value) return '';
-    const e = error.value as { status?: number; message?: string };
+    if (!errorValue.value) return '';
+    const e = errorValue.value as { status?: number; message?: string };
     if (e.status)
       return `Ошибка ${e.status}: ${e.message || 'Неизвестная ошибка'}`;
     return e.message || 'Ошибка загрузки фильма';
@@ -115,6 +189,10 @@
   const unsubscribeAuth = authStore.authChange();
 
   watch(filmInfo, (film) => {
+    if (film) filmLists.addLastViews(film);
+  });
+
+  watch(seenaInfo, (film) => {
     if (film) filmLists.addLastViews(film);
   });
 
@@ -137,7 +215,7 @@
   <div class="film__wrap">
     <PreloadCard v-if="showPreload" />
     <div v-else-if="showMissing" class="film__error">
-      Откройте фильм из результатов Alloha
+      Фильм не найден
     </div>
     <div v-else-if="showError" class="film__error">{{ errorMessage }}</div>
     <FilmImage
@@ -147,16 +225,28 @@
     />
     <div class="film__note" v-if="!showError">
       <div class="film__btns">
-        <FilmPlayerSelect :alternative="isAlloha" />
+        <FilmPlayerSelect
+          v-if="canShowPlayers"
+          :alternative="isAlloha"
+          :film-id="playerFilmId"
+          :film="pageFilm"
+          :seena-streams="seenaStreams"
+        />
+        <p v-else class="film__no-player">
+          Плеер для этого фильма пока недоступен
+        </p>
       </div>
       <div class="film__description">
         <h3>Описание:</h3>
         {{ pageFilm?.description || '' }}
       </div>
-      <FilmGenres :genres="pageFilm?.genres || []" title="Жанры" />
-      <div class="film__similar" v-if="similars?.length">
+      <FilmGenres
+        :genres="pageFilm?.genres || []"
+        title="Жанры"
+      />
+      <div class="film__similar" v-if="similarFilms.length">
         <h3>Похожие фильмы</h3>
-        <FilmList :items="similars" :isRating="false" heightItemAuto />
+        <FilmList :items="similarFilms" :isRating="false" heightItemAuto />
       </div>
     </div>
   </div>
@@ -196,6 +286,11 @@
   .film__btns {
     margin-bottom: 20px;
     max-width: 100%;
+  }
+
+  .film__no-player {
+    color: #b8c7e0;
+    font-size: 15px;
   }
 
   .film__description {

@@ -16,12 +16,14 @@
 
 <script setup lang="ts">
   import { useFilmStore } from '@/stores/filmStore';
-  import { onMounted } from 'vue';
+  import { useSettingsStore } from '@/stores/settingsStore';
+  import { onMounted, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
 
   const route = useRoute();
   const router = useRouter();
   const filmStore = useFilmStore();
+  const settingsStore = useSettingsStore();
 
   const isActive = (genreId: number) => {
     return Number(filmStore.genreId) === Number(genreId);
@@ -48,6 +50,17 @@
     filmStore.genreId = Number(route.query.genres);
     await getGenreList();
   });
+
+  // У источников разные наборы и ID жанров — при смене API
+  // сбрасываем выбранный жанр и загружаем список заново.
+  watch(
+    () => settingsStore.apiVersion,
+    async () => {
+      filmStore.genreId = null;
+      filmStore.pageNum = 1;
+      await getGenreList();
+    },
+  );
 </script>
 
 <style scoped lang="scss">

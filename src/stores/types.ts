@@ -1,4 +1,5 @@
 import type { IFilmEntity } from '@/types';
+import type { ApiVersion } from '@/components/apiVersion';
 import { getAuth, type User as FirebaseUser } from 'firebase/auth';
 
 export interface AppUser extends FirebaseUser {
@@ -56,7 +57,6 @@ export interface IFilmStoreState {
   apiKey: string;
   apiAloha: string;
   apiHDBV: string;
-  apiBugall: string;
   apiVeoVeo: string;
   apiColl: string;
   apiVideoSeed: string;
@@ -65,6 +65,7 @@ export interface IFilmStoreState {
   limit: number;
   genreId: number | null;
   genres: Genre[];
+  genresVersion: ApiVersion | null;
   searchInputText: string;
   filmPageId: number;
   currentFocusIndex: number;

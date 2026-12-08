@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia';
-import { removeData, addFirstAndExcludeCopy, getFilmEntityList } from './utils';
 import { useAuthStore } from './authStore';
-import { safeUpdateUserData } from './utils';
+import {
+  addFirstAndExcludeCopy,
+  filmForStorage,
+  getFilmEntityList,
+  removeData,
+  safeUpdateUserData,
+} from './utils';
+import type { IFilmIdentity } from './utils';
 import type { IFilmEntity } from '@/types';
 import type {
   ISearchListItem,
@@ -9,6 +15,20 @@ import type {
   AppUser,
   IUserListsStoreState,
 } from './types';
+
+// Списки, в которых лежат карточки фильмов.
+export const CARD_LIST_NAMES = [
+  'favorites',
+  'watchingList',
+  'watchList',
+  'waitingList',
+] as const;
+
+export type CardListName = (typeof CARD_LIST_NAMES)[number];
+
+const LAST_VIEWS_LIMIT = 40;
+const LAST_SEARCH_LIMIT = 30;
+const SKIPPED_LIMIT = 100;
 
 export const useUserListsStore = defineStore('userListsStore', {
   state: (): IUserListsStoreState => ({
@@ -48,30 +68,31 @@ export const useUserListsStore = defineStore('userListsStore', {
       this.skippedIds = new Set();
     },
 
-    // --- Favorites ---
-    async addFavorite(itemFilm: IFilmEntity) {
+    // --- Карточки: избранное, смотрю, буду смотреть, жду продолжения ---
+    async addToList(listName: CardListName, itemFilm: IFilmEntity) {
       if (!this.user || !itemFilm) return;
       try {
         const updated = await safeUpdateUserData(
-          'favorites',
-          (cur: IFilmEntity[]) => addFirstAndExcludeCopy(cur, itemFilm),
+          listName,
+          (cur: IFilmEntity[]) =>
+            addFirstAndExcludeCopy(cur, filmForStorage(itemFilm)),
         );
-        if (updated) this.favorites = getFilmEntityList(updated);
+        if (updated) this[listName] = getFilmEntityList(updated);
       } catch (e) {
-        console.warn('Ошибка добавления в избранное: ' + e);
+        console.warn(`Ошибка добавления в список ${listName}: ${e}`);
       }
     },
 
-    async removeFavorite(filmId: number | string) {
-      if (!this.user || !filmId) return;
+    async removeFromList(listName: CardListName, film: IFilmIdentity) {
+      if (!this.user || !film) return;
       try {
         const updated = await safeUpdateUserData(
-          'favorites',
-          (cur: IFilmEntity[]) => removeData(cur, filmId),
+          listName,
+          (cur: IFilmEntity[]) => removeData(cur, film),
         );
-        if (updated) this.favorites = getFilmEntityList(updated);
+        if (updated) this[listName] = getFilmEntityList(updated);
       } catch (e) {
-        console.warn('Ошибка удаления из избранного: ' + e);
+        console.warn(`Ошибка удаления из списка ${listName}: ${e}`);
       }
     },
 
@@ -87,7 +108,7 @@ export const useUserListsStore = defineStore('userListsStore', {
             );
             return [{ id: Date.now(), value: searchValue }, ...filtered].slice(
               0,
-              30,
+              LAST_SEARCH_LIMIT,
             );
           },
         );
@@ -103,92 +124,17 @@ export const useUserListsStore = defineStore('userListsStore', {
       try {
         const updated = await safeUpdateUserData(
           'lastViews',
-          (cur: IFilmEntity[]) => addFirstAndExcludeCopy(cur, itemFilm),
+          (cur: IFilmEntity[]) =>
+            addFirstAndExcludeCopy(cur, filmForStorage(itemFilm)).slice(
+              0,
+              LAST_VIEWS_LIMIT,
+            ),
         );
-        if (updated) this.lastViews = getFilmEntityList(updated.slice(0, 40));
+        if (updated) {
+          this.lastViews = getFilmEntityList(updated.slice(0, LAST_VIEWS_LIMIT));
+        }
       } catch (e) {
         console.error('Ошибка добавления в последнее просмотренное: ' + e);
-      }
-    },
-
-    // --- Watching ---
-    async addWatching(itemFilm: IFilmEntity) {
-      if (!itemFilm || !this.user) return;
-      try {
-        const updated = await safeUpdateUserData(
-          'watchingList',
-          (cur: IFilmEntity[]) => addFirstAndExcludeCopy(cur, itemFilm),
-        );
-        if (updated) this.watchingList = getFilmEntityList(updated);
-      } catch (e) {
-        console.error('Ошибка добавления в смотрю сейчас: ' + e);
-      }
-    },
-
-    async removeWatching(filmId: number) {
-      if (!this.user || !filmId) return;
-      try {
-        const updated = await safeUpdateUserData(
-          'watchingList',
-          (cur: IFilmEntity[]) => removeData(cur, filmId),
-        );
-        if (updated) this.watchingList = getFilmEntityList(updated);
-      } catch (e) {
-        console.warn('Ошибка удаления из смотрю сейчас: ' + e);
-      }
-    },
-
-    // --- WatchList ---
-    async addWatchList(itemFilm: IFilmEntity) {
-      if (!itemFilm || !this.user) return;
-      try {
-        const updated = await safeUpdateUserData(
-          'watchList',
-          (cur: IFilmEntity[]) => addFirstAndExcludeCopy(cur, itemFilm),
-        );
-        if (updated) this.watchList = getFilmEntityList(updated);
-      } catch (e) {
-        console.error('Ошибка добавления в буду смотреть: ' + e);
-      }
-    },
-
-    async removeWatchList(filmId: number) {
-      if (!this.user || !filmId) return;
-      try {
-        const updated = await safeUpdateUserData(
-          'watchList',
-          (cur: IFilmEntity[]) => removeData(cur, filmId),
-        );
-        if (updated) this.watchList = getFilmEntityList(updated);
-      } catch (e) {
-        console.warn('Ошибка удаления из буду смотреть: ' + e);
-      }
-    },
-
-    // --- WaitingList ---
-    async addWaitList(itemFilm: IFilmEntity) {
-      if (!itemFilm || !this.user) return;
-      try {
-        const updated = await safeUpdateUserData(
-          'waitingList',
-          (cur: IFilmEntity[]) => addFirstAndExcludeCopy(cur, itemFilm),
-        );
-        if (updated) this.waitingList = getFilmEntityList(updated);
-      } catch (e) {
-        console.error('Ошибка добавления в жду продолжения: ' + e);
-      }
-    },
-
-    async removeWaitList(filmId: number) {
-      if (!this.user || !filmId) return;
-      try {
-        const updated = await safeUpdateUserData(
-          'waitingList',
-          (cur: IFilmEntity[]) => removeData(cur, filmId),
-        );
-        if (updated) this.waitingList = getFilmEntityList(updated);
-      } catch (e) {
-        console.warn('Ошибка удаления из жду продолжения: ' + e);
       }
     },
 
@@ -201,7 +147,7 @@ export const useUserListsStore = defineStore('userListsStore', {
           (cur: number[]) => {
             const s = new Set(cur);
             s.add(itemId);
-            return Array.from(s).slice(0, 100);
+            return Array.from(s).slice(0, SKIPPED_LIMIT);
           },
         );
         if (updated) this.skippedIds = new Set(updated);

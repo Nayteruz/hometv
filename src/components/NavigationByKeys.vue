@@ -7,6 +7,7 @@
   import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
   import { useRouter } from 'vue-router';
   import { breakpoints, keyboardKeyList } from './const';
+  import { V2_SOURCE } from './apiVersion';
 
   const router = useRouter();
   const filmStore = useFilmStore();
@@ -48,6 +49,20 @@
       return;
     }
     const id = filmStore.films?.[index]?.id || 0;
+    const film = filmStore.films?.[index];
+
+    if (!film) {
+      return;
+    }
+
+    if (film.source === 'seena') {
+      router.push({
+        name: 'filmPage',
+        params: { id: film.id },
+        query: { source: V2_SOURCE, type: film.mediaType ?? 'movie' },
+      });
+      return;
+    }
 
     router.push(`/film/${id}`);
   };

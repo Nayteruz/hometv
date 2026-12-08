@@ -1,57 +1,82 @@
 import { GENRES_IGNORED } from '@/plugins/firebaseActions';
 import type { IFilmEntity, IFilmRaw, IFilmRawList } from '@/types';
-import type { IFirebaseUserData, IInitializedUserData } from './types';
+import type {
+  Genre,
+  IFirebaseUserData,
+  IInitializedUserData,
+} from './types';
 import { FILM_TYPE_LABELS } from './const';
 import { firebaseDb } from '@/plugins';
 import { userDataGet } from '@/plugins/firebaseActions';
 import { updateDoc, doc } from 'firebase/firestore';
 import { useAuthStore } from '@/stores/authStore';
 
-export const addDataLastAndExcludeCopy = (
-  list: IFilmRawList,
-  item: IFilmRaw
-) => {
-  const filmId = Number(item?.kinopoiskId || item?.filmId || item?.id);
-  const itemWithTime = { ...item, sortTime: Date.now() };
+// Маркер карточки, пришедшей из источника v2 (Seena / TMDB).
+export const SEENA_SOURCE = 'seena';
 
-  const excludedList = list.filter(
-    (film) => Number(film?.kinopoiskId || film?.filmId || film?.id) !== filmId
-  );
+// Минимум полей, по которым карточка опознаётся в списках пользователя.
+export interface IFilmIdentity {
+  id: number | string;
+  source?: IFilmEntity['source'];
+  mediaType?: IFilmEntity['mediaType'];
+  allohaToken?: string;
+}
 
-  return [...excludedList, itemWithTime];
-};
-
-export const addDataFirst = (list: IFilmRawList, item: IFilmRaw) => {
-  const filmId = Number(item?.kinopoiskId || item?.filmId || item?.id);
-  const itemWithTime = { ...item, sortTime: Date.now() };
-
-  const alreadyExists = list.some(
-    (film) => Number(film?.kinopoiskId || film?.filmId || film?.id) === filmId
-  );
-
-  if (alreadyExists) {
-    return list;
-  }
-
-  return [itemWithTime, ...list];
-};
-
-const isAllohaRaw = (film: IFilmRaw) =>
+const isAllohaRaw = (film: IFilmIdentity) =>
   film?.source === 'alloha' || typeof film?.allohaToken === 'string';
 
-const allohaRawKey = (film: IFilmRaw) => String(film?.allohaToken || film?.id || '');
+const allohaRawKey = (film: IFilmIdentity) =>
+  String(film?.allohaToken || film?.id || '');
 
-const sameListFilm = (film: IFilmRaw, item: IFilmRaw) => {
-  if (isAllohaRaw(item)) {
-    return isAllohaRaw(film) && allohaRawKey(film) === allohaRawKey(item);
+// Кинопоиск, Seena (TMDB) и Alloha используют разные пространства ID,
+// поэтому источник и тип карточки входят в ключ: иначе ID совпадут.
+export const getFilmIdentity = (film: IFilmIdentity): string => {
+  if (isAllohaRaw(film)) {
+    return `alloha:${allohaRawKey(film)}`;
   }
 
-  if (isAllohaRaw(film)) return false;
+  if (film?.source === SEENA_SOURCE) {
+    return `seena:${film.mediaType ?? 'movie'}:${film.id}`;
+  }
 
-  return (
-    Number(film?.kinopoiskId || film?.filmId || film?.id) ===
-    Number(item?.kinopoiskId || item?.filmId || item?.id)
-  );
+  return `kp:${film?.id ?? ''}`;
+};
+
+export const sameListFilm = (film: IFilmIdentity, item: IFilmIdentity) =>
+  getFilmIdentity(film) === getFilmIdentity(item);
+
+export const hasFilm = (list: IFilmEntity[], film: IFilmIdentity): boolean => {
+  if (!Array.isArray(list) || list.length === 0) return false;
+
+  const key = getFilmIdentity(film);
+  return list.some((item) => getFilmIdentity(item) === key);
+};
+
+// Лёгкая копия карточки для Firestore: без сезонов/похожих и undefined-полей.
+export const filmForStorage = (film: IFilmEntity): IFilmEntity => {
+  const stored: IFilmEntity = {
+    id: film.id,
+    name: film.name,
+    description: film.description,
+    year: film.year,
+    image: film.image,
+    rating: film.rating,
+    countries: film.countries,
+    genres: film.genres,
+    type: film.type,
+    kinopoiskId: film.kinopoiskId,
+    filmId: film.filmId,
+    startYear: film.startYear,
+    endYear: film.endYear,
+    allohaToken: film.allohaToken,
+    source: film.source,
+    mediaType: film.mediaType,
+    iframe: film.iframe,
+  };
+
+  return Object.fromEntries(
+    Object.entries(stored).filter(([, value]) => value !== undefined),
+  ) as IFilmEntity;
 };
 
 export const addFirstAndExcludeCopy = (list: IFilmRawList, item: IFilmRaw) => {
@@ -61,18 +86,8 @@ export const addFirstAndExcludeCopy = (list: IFilmRawList, item: IFilmRaw) => {
   return [itemWithTime, ...excludedList];
 };
 
-export const removeData = (list: IFilmRawList, itemId: number | string) => {
-  if (typeof itemId === 'string') {
-    return list.filter(
-      (film) => !isAllohaRaw(film) || allohaRawKey(film) !== itemId,
-    );
-  }
-
-  return list.filter((film) => {
-    if (isAllohaRaw(film)) return true;
-    return Number(film?.kinopoiskId || film?.filmId || film?.id) !== itemId;
-  });
-};
+export const removeData = (list: IFilmRawList, item: IFilmIdentity) =>
+  list.filter((film) => !sameListFilm(film, item));
 
 const getCountryList = (countries: Record<string, any>[]): string[] => {
   return countries.map((country) => country?.country || country || '');
@@ -199,10 +214,15 @@ export const getFilmEntity = (filmRaw: IFilmRaw): IFilmEntity => {
   const allohaToken =
     typeof filmRaw.allohaToken === 'string' ? filmRaw.allohaToken.trim() : '';
   const isAlloha = filmRaw.source === 'alloha' && allohaToken.length > 0;
+  const isSeena = filmRaw.source === SEENA_SOURCE;
   const entity: IFilmEntity = {
     id: isAlloha
       ? allohaToken
-      : Number(filmRaw.kinopoiskId || filmRaw.filmId || filmRaw.id),
+      : Number(
+          isSeena
+            ? filmRaw.id
+            : filmRaw.kinopoiskId || filmRaw.filmId || filmRaw.id,
+        ),
     name: getName(filmRaw),
     description: filmRaw?.description || 'Без описания',
     year: filmRaw?.year || '',
@@ -215,26 +235,39 @@ export const getFilmEntity = (filmRaw: IFilmRaw): IFilmEntity => {
     endYear: filmRaw.endYear,
   };
 
-  if (!isAlloha) return entity;
+  if (isAlloha) {
+    const kp = Number(filmRaw.kinopoiskId);
+    const iframe = typeof filmRaw.iframe === 'string' ? filmRaw.iframe : '';
 
-  const kp = Number(filmRaw.kinopoiskId);
-  const iframe = typeof filmRaw.iframe === 'string' ? filmRaw.iframe : '';
+    return {
+      ...entity,
+      ...(Number.isInteger(kp) && kp > 0 ? { kinopoiskId: kp } : {}),
+      allohaToken,
+      source: 'alloha',
+      ...(iframe ? { iframe } : {}),
+    };
+  }
 
-  return {
-    ...entity,
-    ...(Number.isInteger(kp) && kp > 0 ? { kinopoiskId: kp } : {}),
-    allohaToken,
-    source: 'alloha',
-    ...(iframe ? { iframe } : {}),
-  };
+  if (isSeena) {
+    const kp = Number(filmRaw.kinopoiskId);
+
+    return {
+      ...entity,
+      source: SEENA_SOURCE,
+      mediaType: filmRaw.mediaType === 'tv' ? 'tv' : 'movie',
+      ...(Number.isInteger(kp) && kp > 0 ? { kinopoiskId: kp } : {}),
+    };
+  }
+
+  return entity;
 };
 
 export const getFilmEntityList = (filmRawList: Record<string, any>[]) => {
   return filmRawList.map(getFilmEntity);
 };
 
-export const filterGenres = (list: any[]) => {
-  if (!list.length) return [];
+export const filterGenres = (list: Genre[]): Genre[] => {
+  if (!list?.length) return [];
 
   return list.filter((x) => !GENRES_IGNORED.includes(x.genre));
 };

@@ -26,10 +26,11 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 - **PWA / Offline**: Service worker via `register-service-worker` + custom `sw.js` in `public/`. `manifest.json` for installable PWA. Enabled only in production mode.
 - **External APIs**:
   - **Kinopoisk Unofficial API** (v2.2) — primary movie data source. Wrapper in `src/components/api.ts`. Requires `VITE_API_FILM_LIST_KEY`.
-  - **Video player aggregators** — 12 streaming sources configured in `src/components/const.ts` (`PLAYER_LABELS`):
-    - Alloha, Bugall, Collaps, Collaps2, VeoVeo, VideoSeeD, Tobaco, Coll, Kodi, HDVB, Kodik, Трейлер
-    - API-based players (require fetch to get iframe src): Bugall, Coll, Kodi, HDVB (defined in `API_PLAYERS`)
+  - **Video player aggregators** — 11 streaming sources configured in `src/components/const.ts` (`PLAYER_LABELS`):
+    - Alloha, Collaps, Collaps2, VeoVeo, VideoSeeD, Tobaco, Coll, Kodi, HDVB, Kodik, Трейлер
+    - API-based players (require fetch to get iframe src): Coll, Kodi, HDVB (defined in `API_PLAYERS`)
     - Direct-embed players (URL = iframe src): Alloha, Collaps, Collaps2, VeoVeo, VideoSeeD, Tobaco, Kodik, Трейлер
+    - **Убран** Bugall: его плеер стабильно отвечает «контент не найден». **Alloha** остаётся (работает с Кинопоиском), но в источнике v2 скрыта: для TMDB-карточек её плеер отдаёт 404. Отдельный «альтернативный» Alloha-плеер (`AlternativePlayer.vue` + `allohaSearch.ts`) остался для ссылок вида `/film/:token`.
   - Player selection UI in `FilmPlayerSelect.vue` and `PlayersList.vue`.
 
 ## Project Structure
@@ -124,7 +125,16 @@ The `userListsStore` manages **6 separate lists** synchronized with Firestore:
 - `lastSearchList` — recent search queries (max 30 items)
 - `skippedIds` — hidden/unwatched film IDs (Set, max 100)
 
-Each list uses `safeUpdateUserData(fieldName, callback)` which reads current Firestore data, applies the callback, and writes back. List items are deduplicated by film ID. On authentication state change, `hydrate()` populates the store; on logout, `reset()` clears all lists.
+Each list uses `safeUpdateUserData(fieldName, callback)` which reads current Firestore data, applies the callback, and writes back. On authentication state change, `hydrate()` populates the store; on logout, `reset()` clears all lists.
+
+**Хранение карточек и источники.** Карточки в списках — обычные `IFilmEntity`, но пространства ID у источников разные (Кинопоиск vs TMDB у Seena), и числовые ID пересекаются. Поэтому:
+
+- при сохранении карточка Seena хранит `source: 'seena'` и `mediaType: 'movie' | 'tv'` — по ним `FilmItem` восстанавливает ссылку `/film/:id?source=v2&type=...`;
+- уникальность в списках определяется `getFilmIdentity()` из `stores/utils.ts`: `kp:<id>` / `seena:<mediaType>:<id>` / `alloha:<token>`; по этой же функции работают `hasFilm()`, `addFirstAndExcludeCopy()` и `removeData()`;
+- `filmForStorage()` сохраняет только поля карточки и отбрасывает `undefined`, `similar` и `streams` (ссылки на потоки живут недолго и не должны попадать в Firestore);
+- `getFilmEntity()` идемпотентен: при повторном маппинге сохранённой карточки Seena он сохраняет `source`/`mediaType`/`kinopoiskId`, а для Кинопоиска ID берётся из `kinopoiskId | filmId | id`.
+
+Списками карточек управляют универсальные `addToList(name, film)` / `removeFromList(name, film)`; кнопки (`ActionFavorite`, `ActionWatching`, `ActionWatchList`, `ActionWaitingList`, `FavoriteActionButton`) используют общий composable `src/composables/useListAction.ts`. `skippedIds` остаётся списком чисел Кинопоиска — кнопка «скрыть» для Seena не показывается.
 
 ### Event System
 Global event emitter using `mitt` library, provided via `app.provide('emitter', emitter)`. Known events:
@@ -153,11 +163,10 @@ Global event emitter using `mitt` library, provided via `app.provide('emitter', 
 - All film data normalized through `getFilmEntity()` mapper
 
 ### Environment Variables
-8 media-related API keys in `.env` (see `src/stores/types.ts` → `IFilmStoreState` for the corresponding store fields):
+7 media-related API keys in `.env` (see `src/stores/types.ts` → `IFilmStoreState` for the corresponding store fields):
 - `VITE_API_FILM_LIST_KEY` — Kinopoisk Unofficial API key
-- `VITE_API_ALOHA_KEY` — Alloha player token
+- `VITE_API_ALOHA_KEY` — Alloha token (только для «альтернативных» ссылок и `AlternativeSearch`)
 - `VITE_API_HDTV_KEY` — HDVB player token
-- `VITE_API_BUGALL` — Bugall player token
 - `VITE_API_VEOVEO` — VeoVeo player token
 - `VITE_API_COLL` — Coll player token
 - `VITE_API_VIDEOSEED` — VideoSeeD player token
@@ -220,8 +229,14 @@ Configured in both `vite.config.ts` and `tsconfig.app.json`:
 ## FilmPlayerSelect — выбор плеера
 
 `FilmPlayerSelect.vue` — переключение между вкладками плееров:
-- **«Плееры»** (`playerNum === 1`): рендерит `PlayersList` — 12 источников (Alloha, Bugall, Collaps, Collaps2, VeoVeo, VideoSeeD, Tobaco, Coll, Kodi, HDVB, Kodik, Трейлер) + iframe с видеоплеером.
-- **«Lumex»** (`playerNum === 2`): рендерит `FilmPlayerClub` — отдельный плеер через svetacdn.in.
+- **«Плееры»** (`playerNum === 1`):
+  - **источник v2 (Seena)** — над плеером в левом верхнем углу висит панель `SelectDropdown`: для сериалов отдельно сезон и серия, затем единый список источников с группами **Seena** (`SeenaPlayers` — фильмы, `SeenaSeriesPlayer` — серии) и **Кинопоиск** (`PlayersList` по `debug.kinopoisk_id`, если он есть). Выбор синхронизирован через ключи `stream:`, `voice:`, `kp:`.
+  - **источник v1** — прежнее поведение: `PlayersList` показывает свои кнопки: 11 источников (Alloha, Collaps, Collaps2, VeoVeo, VideoSeeD, Tobaco, Coll, Kodi, HDVB, Kodik, Трейлер).
+- **«Kinovibe»** (`playerNum === 2`): рендерит `FilmPlayerKinovibe` — отдельный плеер с сезоном/серией в `SelectDropdown`.
+
+`SeenaPlayers` и `SeenaSeriesPlayer` — управляемые компоненты: индекс источника/сезона/серии/озвучки приходит сверху, сами они только проигрывают поток. `PlayersList` умеет работать в контролируемом режиме (`modelValue` + `hideList`), когда выбор приходит из панели.
+
+Если выбран **iframe-источник** (HDVB от Seena или любой плеер Кинопоиска), панель уезжает из наложения в обычный поток над плеером, а селекты «Сезон/Серия» скрываются: у этих плееров свой выбор серий и озвучки, перекрывать его нельзя.
 
 **Важно:** `playerNum` инициализируется как `ref(0)` намеренно — ни одна вкладка не выбрана при загрузке, плеер не загружается, пока пользователь явно не кликнет по вкладке. Это осознанное поведение, а не баг.
 
@@ -229,7 +244,7 @@ Configured in both `vite.config.ts` and `tsconfig.app.json`:
 
 1. **API-ошибка при загрузке жанров**: `GET https://kinopoiskapiunofficial.tech/api/v2.2/filters` возвращает HTTP 400. Ошибка возникает в `filmStore.getGenreList()` → `GenreList.vue`. Возможно, эндпоинт `/filters` изменился или требует дополнительных параметров.
 
-2. **Lumex-плеер (svetacdn.in) — таймаут**: iframe показывает «Превышено время ожидания ответа от сайта». Внешний сервис может быть недоступен или заблокирован.
+2. **CDN плееров режется блокировщиками**: домены `api.rstprgapipt.com` / `*.mvapspdmpg.com` (Veoveo) и `*.sevstar933krop.com` (`b-401`, `cdn2221`, `vid*` — HDVB) часто в чёрных списках uBlock/AdGuard/антивирусов. Симптом у Veoveo — ошибка с именем домена, у HDVB — iframe-плеер «крутится» с пустым видео (запросы `stream2/.../index.m3u8` не проходят). Обходной путь: другое качество/озвучка (VK/CDN идёт с `okcdn.ru`), кнопка «Переключиться на …» в `SeenaPlayers` или исключение для домена в блокировщике.
 
 ## Project‑Specific Tips
 

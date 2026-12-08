@@ -1,0 +1,47 @@
+export const PLYR_CONTROLS: string[] = [
+  'play-large',
+  'play',
+  'progress',
+  'current-time',
+  'mute',
+  'volume',
+  'settings',
+  'pip',
+  'fullscreen',
+];
+
+export const PLYR_I18N = {
+  play: 'Воспроизвести',
+  pause: 'Пауза',
+  mute: 'Выключить звук',
+  unmute: 'Включить звук',
+  enterFullscreen: 'Полноэкранный режим',
+  exitFullscreen: 'Выйти из полноэкранного режима',
+  settings: 'Настройки',
+  speed: 'Скорость',
+  normal: 'Обычная',
+  pip: 'Картинка в картинке',
+  volume: 'Громкость',
+  currentTime: 'Текущее время',
+  duration: 'Длительность',
+  quality: 'Качество',
+  qualityLabel: {
+    2160: '4K',
+    1440: '2K',
+    1080: 'Full HD',
+    720: 'HD',
+    480: 'SD',
+    360: 'Low',
+    240: 'Lowest',
+    144: 'Tiny',
+  },
+  // Бейджи Plyr дублируют подпись — отключаем.
+  qualityBadge: {
+    2160: '',
+    1440: '',
+    1080: '',
+    720: '',
+    576: '',
+    480: '',
+  },
+};
