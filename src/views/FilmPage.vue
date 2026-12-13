@@ -296,7 +296,7 @@
       />
       <div class="film__similar" v-if="similarFilms.length">
         <h3>Похожие фильмы</h3>
-        <FilmList :items="similarFilms" :isRating="false" heightItemAuto />
+        <FilmList :items="similarFilms" heightItemAuto />
       </div>
     </div>
   </div>

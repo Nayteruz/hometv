@@ -1,10 +1,11 @@
 <template>
-  <span class="rating" v-if="isRating"
+  <span class="rating" v-if="isRating && hasRating"
     ><IconStar class="star" />{{ props.rating }}</span
   >
 </template>
 
 <script setup lang="ts">
+  import { computed } from 'vue';
   import IconStar from '@/components/icons/IconStar.vue';
 
   interface IRatingProps {
@@ -15,6 +16,15 @@
   const props = withDefaults(defineProps<IRatingProps>(), {
     isRating: true,
   });
+
+  // «∞» — заглушка из getFilmRating, когда у карточки нет оценки.
+  const hasRating = computed(
+    () =>
+      props.rating !== null &&
+      props.rating !== undefined &&
+      props.rating !== '' &&
+      props.rating !== '∞',
+  );
 </script>
 
 <style lang="scss" scoped>
