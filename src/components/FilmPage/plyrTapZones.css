@@ -1,0 +1,21 @@
+.player-tap-zones {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.player-tap-zone {
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.player-tap-zone:active {
+  background: rgba(255, 255, 255, 0.06);
+}

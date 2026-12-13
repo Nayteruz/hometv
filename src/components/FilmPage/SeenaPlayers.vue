@@ -59,13 +59,15 @@
     PLYR_I18N,
   } from '@/components/FilmPage/plyrConfig';
   import {
+    mountTapZones,
+    PLAYER_SEEK_SECONDS,
+  } from '@/components/FilmPage/plyrTapZones';
+  import {
     mediaElementError,
     networkStreamError,
   } from '@/components/FilmPage/playerErrors';
   import { streamSourceLabel } from '@/components/FilmPage/seenaLabels';
   import { toVkPlyrSources } from '@/components/FilmPage/seenaPlayback';
-
-  const SEEK_SECONDS = 10;
 
   const props = defineProps<{
     streams: ISeenaStreams;
@@ -116,13 +118,17 @@
     if (plyr || !videoEl.value) return;
 
     plyr = new Plyr(videoEl.value, {
-      seekTime: SEEK_SECONDS,
+      seekTime: PLAYER_SEEK_SECONDS,
       controls: PLYR_CONTROLS,
       i18n: PLYR_I18N,
       quality: {
         default: 1080,
         options: [2160, 1440, 1080, 720, 480, 360, 240, 144],
       },
+    });
+
+    plyr.on('ready', () => {
+      if (plyr) mountTapZones(plyr);
     });
 
     // Ошибки самого <video> (MP4/VK) hls.js не видит — показываем их сами.

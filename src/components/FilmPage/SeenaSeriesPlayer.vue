@@ -58,12 +58,14 @@
     PLYR_I18N,
   } from '@/components/FilmPage/plyrConfig';
   import {
+    mountTapZones,
+    PLAYER_SEEK_SECONDS,
+  } from '@/components/FilmPage/plyrTapZones';
+  import {
     mediaElementError,
     networkStreamError,
   } from '@/components/FilmPage/playerErrors';
   import { toVkPlyrSources } from '@/components/FilmPage/seenaPlayback';
-
-  const SEEK_SECONDS = 10;
 
   const props = defineProps<{
     seasons: ISeenaSeason[];
@@ -104,9 +106,13 @@
     if (plyr || !videoEl.value) return;
 
     plyr = new Plyr(videoEl.value, {
-      seekTime: SEEK_SECONDS,
+      seekTime: PLAYER_SEEK_SECONDS,
       controls: PLYR_CONTROLS,
       i18n: PLYR_I18N,
+    });
+
+    plyr.on('ready', () => {
+      if (plyr) mountTapZones(plyr);
     });
 
     // Ошибки самого <video> (MP4) hls.js не видит — показываем их сами.

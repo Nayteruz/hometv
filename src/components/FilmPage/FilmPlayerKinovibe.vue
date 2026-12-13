@@ -30,9 +30,10 @@
   import { episodeTitle, fetchKinovibe } from '@/components/kinovibeApi';
   import { getLastWatched, setLastWatched } from '@/components/kinovibeStorage';
   import { PLYR_CONTROLS, PLYR_I18N } from '@/components/FilmPage/plyrConfig';
-
-  const SEEK_SECONDS = 10;
-  const SINGLE_CLICK_DELAY_MS = 220;
+  import {
+    mountTapZones,
+    PLAYER_SEEK_SECONDS,
+  } from '@/components/FilmPage/plyrTapZones';
 
   const props = defineProps<{
     filmId?: number;
@@ -135,66 +136,6 @@
     if (nextEpBtn) nextEpBtn.disabled = !canNextEpisode.value;
   };
 
-  const bindZoneAction = (button: HTMLButtonElement, action: () => void) => {
-    let clickTimer: ReturnType<typeof setTimeout> | undefined;
-
-    button.addEventListener('click', (event) => {
-      event.stopPropagation();
-      if (clickTimer) clearTimeout(clickTimer);
-      clickTimer = setTimeout(() => {
-        action();
-        clickTimer = undefined;
-      }, SINGLE_CLICK_DELAY_MS);
-    });
-
-    button.addEventListener('dblclick', (event) => {
-      event.stopPropagation();
-      event.preventDefault();
-      if (clickTimer) {
-        clearTimeout(clickTimer);
-        clickTimer = undefined;
-      }
-      action();
-    });
-  };
-
-  const mountTapZones = (plyr: Plyr) => {
-    const wrapper = plyr.elements.container?.querySelector(
-      '.plyr__video-wrapper'
-    );
-    if (!wrapper || wrapper.querySelector('.kinovibe__tap-zones')) return;
-
-    const stopFullscreenDblClick = (event: Event) => {
-      event.stopPropagation();
-      event.preventDefault();
-    };
-
-    wrapper.addEventListener('dblclick', stopFullscreenDblClick, true);
-    plyr.media.addEventListener('dblclick', stopFullscreenDblClick, true);
-
-    const zones = document.createElement('div');
-    zones.className = 'kinovibe__tap-zones';
-
-    const createZone = (part: 'back' | 'center' | 'forward', label: string) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `kinovibe__tap-zone kinovibe__tap-zone--${part}`;
-      btn.setAttribute('aria-label', label);
-      return btn;
-    };
-
-    const back = createZone('back', `Назад ${SEEK_SECONDS} сек`);
-    const center = createZone('center', 'Пауза');
-    const forward = createZone('forward', `Вперёд ${SEEK_SECONDS} сек`);
-
-    bindZoneAction(back, () => plyr.rewind(SEEK_SECONDS));
-    bindZoneAction(center, () => plyr.togglePlay());
-    bindZoneAction(forward, () => plyr.forward(SEEK_SECONDS));
-
-    zones.append(back, center, forward);
-    wrapper.appendChild(zones);
-  };
-
   const mountEpisodeControls = (plyr: Plyr) => {
     if (data.value?.type !== 'tv') return;
 
@@ -284,7 +225,7 @@
 
       if (!player) {
         player = new Plyr(videoEl.value, {
-          seekTime: SEEK_SECONDS,
+          seekTime: PLAYER_SEEK_SECONDS,
           controls: PLYR_CONTROLS,
           i18n: PLYR_I18N,
         });
@@ -329,28 +270,6 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-    }
-
-    :deep(.kinovibe__tap-zones) {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      z-index: 2;
-      pointer-events: none;
-    }
-
-    :deep(.kinovibe__tap-zone) {
-      flex: 1;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      background: transparent;
-      cursor: pointer;
-      pointer-events: auto;
-    }
-
-    :deep(.kinovibe__tap-zone:active) {
-      background: rgba(255, 255, 255, 0.06);
     }
 
     :deep(.kinovibe__ep-ctrl) {
