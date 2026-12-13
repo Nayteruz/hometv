@@ -281,16 +281,17 @@ export interface ISeenaFilmCard extends IFilmEntity {
 
 // VK/CDN отдаёт одну сетку качеств в одном ответе. Ссылки привязаны к IP
 // и живут ограниченное время, поэтому резолвим их при каждом выборе источника.
+// Высота кадра в пикселях. Два ключа (2K и QHD) у VK/CDN отдают 1440p.
 const VK_QUALITIES = [
-  { key: 'mpeg4kUrl', label: '4K' },
-  { key: 'mpeg2kUrl', label: '2K' },
-  { key: 'mpegQhdUrl', label: 'QHD' },
-  { key: 'mpegFullHdUrl', label: 'Full HD' },
-  { key: 'mpegHighUrl', label: 'HD' },
-  { key: 'mpegMediumUrl', label: 'SD' },
-  { key: 'mpegLowUrl', label: 'Low' },
-  { key: 'mpegLowestUrl', label: 'Lowest' },
-  { key: 'mpegTinyUrl', label: 'Tiny' },
+  { key: 'mpeg4kUrl', label: '2160' },
+  { key: 'mpeg2kUrl', label: '1440' },
+  { key: 'mpegQhdUrl', label: '1440' },
+  { key: 'mpegFullHdUrl', label: '1080' },
+  { key: 'mpegHighUrl', label: '720' },
+  { key: 'mpegMediumUrl', label: '480' },
+  { key: 'mpegLowUrl', label: '360' },
+  { key: 'mpegLowestUrl', label: '240' },
+  { key: 'mpegTinyUrl', label: '144' },
 ] as const;
 
 export interface ISeenaVkSource {
