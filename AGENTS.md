@@ -18,7 +18,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 - **Framework**: Vue 3 with the Composition API (`<script setup>` syntax).
 - **Language**: TypeScript with strict mode (`strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`).
-- **State Management**: Pinia stores located in `src/stores/`. Three stores: `authStore`, `filmStore`, `userListsStore`.
+- **State Management**: Pinia stores located in `src/stores/`. Stores: `authStore`, `filmStore`, `userListsStore`, `settingsStore`, `watchProgressStore`.
 - **Routing**: Vue Router with `createWebHistory('/hometv')` base. Scroll behavior restores saved position or scrolls to top. Catch-all route `/:pathMatch(.*)*` renders `NotFound`.
 - **Data Fetching**: `@tanstack/vue-query` is used for async API calls (`useQuery`, `useInfiniteQuery`). Query keys include `['collections']`, `['filmInfo', id]`, `['filmExtras', id]`.
 - **Styling**: SCSS (Sass) with `<style scoped lang="scss">`. Global CSS custom properties defined in `src/variables.css`. Prettier config in `.prettierrc` (single quotes, 2-space indent, semicolons).
@@ -96,6 +96,7 @@ src/
 │   ├── authStore.ts        — Auth state: user, errorMessage, apiKey. Actions: login, register, logout, edit profile, auth state listener
 │   ├── filmStore.ts        — Film/search state: genres, filters, pagination, search query, focus index, films cache
 │   ├── userListsStore.ts   — User's 6 lists + skipped IDs, hydrated from Firestore, synced on change
+│   ├── watchProgressStore.ts — Прогресс просмотра сериалов: последняя и просмотренные серии (localStorage + Firestore, TTL 1 год)
 │   ├── favorites.js        — Backup copy of favorite films (not imported, kept as insurance against Firestore data loss)
 │   ├── types.ts            — Store type definitions (AppUser, IFilmStoreState, IUserListsStoreState, etc.)
 │   ├── utils.ts            — Store utilities: film entity mappers, list operations, safeUpdateUserData
@@ -136,6 +137,14 @@ Each list uses `safeUpdateUserData(fieldName, callback)` which reads current Fir
 
 Списками карточек управляют универсальные `addToList(name, film)` / `removeFromList(name, film)`; кнопки (`ActionFavorite`, `ActionWatching`, `ActionWatchList`, `ActionWaitingList`, `FavoriteActionButton`) используют общий composable `src/composables/useListAction.ts`. `skippedIds` остаётся списком чисел Кинопоиска — кнопка «скрыть» для Seena не показывается.
 
+### Прогресс просмотра сериалов
+`watchProgressStore` (`src/stores/watchProgressStore.ts`) помнит для каждого сериала последнюю открытую серию и все просмотренные: `{ season, episode, updatedAt, watched: { "1": [1, 2, 3] } }`. Ключ — `getFilmIdentity()`, то есть `seena:tv:<id>` для v2, поэтому ID Кинопоиска и TMDB не пересекаются.
+
+- **localStorage** (`hometv:watch-progress`) — работает всегда, в том числе без авторизации.
+- **Firestore** (`users/{uid}.watchProgress`) — при входе `hydrate()` сливает локальную историю с облачной: просмотренные серии объединяются, последняя серия берётся из более свежей записи, расхождения отправляются обратно через `safeUpdateUserData`.
+- `pruneWatchProgress()` удаляет записи старше года и ограничивает историю 150 сериалами, чтобы не разрастался ни localStorage, ни документ пользователя.
+- Просмотренной считается серия, которую пользователь выбрал в селекторе (надёжно определить фактический просмотр для iframe-плееров нельзя).
+
 ### Event System
 Global event emitter using `mitt` library, provided via `app.provide('emitter', emitter)`. Known events:
 - `'isLoading'` — emitted with boolean to show/hide loading overlay on FilmList
@@ -165,7 +174,7 @@ Global event emitter using `mitt` library, provided via `app.provide('emitter', 
 ### Environment Variables
 7 media-related API keys in `.env` (see `src/stores/types.ts` → `IFilmStoreState` for the corresponding store fields):
 - `VITE_API_FILM_LIST_KEY` — Kinopoisk Unofficial API key
-- `VITE_API_ALOHA_KEY` — Alloha token (только для «альтернативных» ссылок и `AlternativeSearch`)
+- `VITE_API_ALOHA_KEY` — Alloha token (альтернативные ссылки, `AlternativeSearch` и fallback-поиск плеера по названию для карточек v2)
 - `VITE_API_HDTV_KEY` — HDVB player token
 - `VITE_API_VEOVEO` — VeoVeo player token
 - `VITE_API_COLL` — Coll player token
@@ -237,6 +246,10 @@ Configured in both `vite.config.ts` and `tsconfig.app.json`:
 `SeenaPlayers` и `SeenaSeriesPlayer` — управляемые компоненты: индекс источника/сезона/серии/озвучки приходит сверху, сами они только проигрывают поток. `PlayersList` умеет работать в контролируемом режиме (`modelValue` + `hideList`), когда выбор приходит из панели.
 
 Если выбран **iframe-источник** (HDVB от Seena или любой плеер Кинопоиска), панель уезжает из наложения в обычный поток над плеером, а селекты «Сезон/Серия» скрываются: у этих плееров свой выбор серий и озвучки, перекрывать его нельзя.
+
+**Fallback по названию для v2.** Если у карточки Seena нет ни потоков, ни `debug.kinopoisk_id` (частый случай для свежих аниме), `FilmPage.vue` сам ищет фильм по названию в Alloha (`findSeenaFilmInAlloha` в `allohaSearch.ts`). Совпадение проверяется сначала по TMDB/IMDb-ID, затем по нормализованному названию (или оригинальному) с учётом года. Найденный `iframe` показывается источником **«Alloha · по названию»** (группа «По названию»), а найденный `kinopoisk_id` включает остальные плееры Кинопоиска и вкладку Kinovibe. Пока идёт поиск, вместо «Плеер недоступен» выводится «Ищем плеер по названию…».
+
+**Прогресс сериала.** Для сериалов v2 над плеером выводится «Последний раз смотрели: N сезон, M серия», а в списке серий просмотренные помечаются `✓` (через `hint` в `SelectDropdown`). При открытии вкладки «Плееры» сериал автоматически продолжается с последней просмотренной серии; при смене сезона/серии прогресс пишется в `watchProgressStore`. При переходе на другой фильм компонент сбрасывает сезон/серию (экземпляр переиспользуется роутером).
 
 **Важно:** `playerNum` инициализируется как `ref(0)` намеренно — ни одна вкладка не выбрана при загрузке, плеер не загружается, пока пользователь явно не кликнет по вкладке. Это осознанное поведение, а не баг.
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { useAuthStore } from '@/stores/authStore';
   import { useUserListsStore } from '@/stores/userListsStore';
+  import { useFilmStore } from '@/stores/filmStore';
   import FilmPlayerSelect from '@/components/FilmPage/FilmPlayerSelect.vue';
   import FilmList from '@/components/FilmList.vue';
   import { computed, watch, onBeforeUnmount } from 'vue';
@@ -18,6 +19,7 @@
     ALLOHA_SOURCE,
     allohaFilmKey,
     findAllohaFilm,
+    findSeenaFilmInAlloha,
     isAllohaFilm,
   } from '@/components/allohaSearch';
 
@@ -25,6 +27,7 @@
 
   const authStore = useAuthStore();
   const filmLists = useUserListsStore();
+  const filmStore = useFilmStore();
   const route = useRoute();
 
   const routeParam = (value: unknown) => {
@@ -117,6 +120,41 @@
     cachedAlloha.value ?? (isSeena.value ? seenaInfo.value : filmInfo.value),
   );
 
+  // Карточки Seena часто появляются раньше, чем к ним подтягиваются потоки:
+  // у них нет ни источников, ни Кинопоиск-ID. Такие фильмы ищутся по названию
+  // в Alloha — она умеет находить по названию и отдаёт готовый iframe.
+  const needsAllohaLookup = computed(
+    () =>
+      isSeena.value &&
+      !!seenaInfo.value &&
+      !seenaInfo.value.streams &&
+      !seenaInfo.value.kinopoiskId &&
+      !!seenaInfo.value.name &&
+      !!filmStore.apiAloha,
+  );
+
+  const { data: allohaFallback, isLoading: isAllohaFallbackLoading } = useQuery({
+    queryKey: computed(() => [
+      'allohaTitle',
+      seenaId.value,
+      seenaType.value,
+    ]),
+    queryFn: () =>
+      findSeenaFilmInAlloha(
+        {
+          name: seenaInfo.value?.name ?? '',
+          originalName: seenaInfo.value?.originalName,
+          tmdbId: seenaId.value || undefined,
+          imdbId: seenaInfo.value?.imdbId,
+          year: seenaInfo.value?.year,
+        },
+        filmStore.apiAloha,
+      ),
+    enabled: needsAllohaLookup,
+    retry: false,
+    staleTime: 60 * 60 * 1000,
+  });
+
   const similarFilms = computed(() =>
     isSeena.value ? (seenaInfo.value?.similar ?? []) : (v1Similars.value ?? []),
   );
@@ -160,22 +198,30 @@
   });
 
   // Для v2 переиспользуем существующие плееры, только если у фильма есть
-  // Кинопоиск-ID (debug.kinopoisk_id в карточке Seena).
+  // Кинопоиск-ID (debug.kinopoisk_id в карточке Seena). Если его нет, ID может
+  // дать Alloha — она находит фильм по названию.
   const playerFilmId = computed(() => {
     if (!isSeena.value) return undefined;
 
-    const kp = pageFilm.value?.kinopoiskId;
+    const kp = pageFilm.value?.kinopoiskId ?? allohaFallback.value?.kinopoiskId;
     return typeof kp === 'number' && kp > 0 ? kp : undefined;
   });
   const seenaStreams = computed(() =>
     isSeena.value ? seenaInfo.value?.streams : undefined,
   );
+  const allohaFallbackSource = computed(() => {
+    const iframe = allohaFallback.value?.iframe;
+    if (!isSeena.value || !iframe) return null;
+
+    return { label: 'Alloha · по названию', url: iframe };
+  });
   const canShowPlayers = computed(
     () =>
       !isSeena.value ||
       !!seenaStreams.value?.streams.length ||
       !!seenaStreams.value?.seasons?.length ||
-      !!playerFilmId.value,
+      !!playerFilmId.value ||
+      !!allohaFallbackSource.value,
   );
 
   const errorMessage = computed(() => {
@@ -231,7 +277,11 @@
           :film-id="playerFilmId"
           :film="pageFilm"
           :seena-streams="seenaStreams"
+          :fallback="allohaFallbackSource"
         />
+        <p v-else-if="isAllohaFallbackLoading" class="film__no-player">
+          Ищем плеер по названию…
+        </p>
         <p v-else class="film__no-player">
           Плеер для этого фильма пока недоступен
         </p>

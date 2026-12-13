@@ -24,6 +24,7 @@ import type {
   IUserProfile,
 } from './types';
 import { useUserListsStore } from './userListsStore';
+import { useWatchProgressStore } from './watchProgressStore';
 import type { FirebaseError } from 'firebase/app';
 
 const createDefaultProfile = (): IUserProfile => ({
@@ -148,6 +149,10 @@ export const useAuthStore = defineStore('authStore', {
       };
 
       useUserListsStore().hydrate(data);
+
+      // Локальный прогресс просмотра сливается с облачным и при расхождении
+      // отправляется обратно в аккаунт.
+      useWatchProgressStore().hydrate(data.watchProgress);
 
       callback?.();
 

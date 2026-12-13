@@ -93,6 +93,7 @@ interface ISeenaStreamBlock {
 }
 
 interface ISeenaCard extends ISeenaCatalogItem {
+  imdb_id?: string | null;
   debug?: {
     kinopoisk_id?: number | string | null;
     imdb_id?: string | null;
@@ -274,6 +275,8 @@ export const getSeenaFilmEntity = (
 export interface ISeenaFilmCard extends IFilmEntity {
   similar: IFilmEntity[];
   streams?: ISeenaStreams;
+  imdbId?: string;
+  originalName?: string;
 }
 
 // VK/CDN отдаёт одну сетку качеств в одном ответе. Ссылки привязаны к IP
@@ -484,6 +487,10 @@ const toSeenaFilmCard = (
     ...getSeenaFilmEntity(raw),
     mediaType: isTvItem(raw) || type === 'tv' ? 'tv' : 'movie',
     ...(Number.isInteger(kp) && kp > 0 ? { kinopoiskId: kp } : {}),
+    ...(raw.imdb_id ? { imdbId: raw.imdb_id } : {}),
+    ...(raw.original_title || raw.original_name
+      ? { originalName: raw.original_title || raw.original_name }
+      : {}),
     similar: (raw.similar ?? []).map(getSeenaFilmEntity),
     ...(streams ? { streams } : {}),
   };

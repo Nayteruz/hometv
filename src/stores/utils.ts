@@ -284,6 +284,7 @@ export const initUserData = (data: IFirebaseUserData | null | undefined) => {
     lastSearchList: [],
     lastViews: [],
     skippedIds: new Set<number>(),
+    watchProgress: {},
   };
 
   if (!data) {
@@ -317,6 +318,7 @@ export const initUserData = (data: IFirebaseUserData | null | undefined) => {
     lastSearchList: (data.lastSearchList || []).slice(0, 30),
     lastViews,
     skippedIds: new Set<number>((data.skippedIds || []).slice(0, 100)),
+    watchProgress: data.watchProgress || {},
   };
 };
 

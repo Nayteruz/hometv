@@ -38,6 +38,18 @@ export interface ISearchListItem {
   value: string;
 }
 
+/** Прогресс просмотра сериала: последняя серия и все просмотренные. */
+export interface IWatchProgress {
+  season: number;
+  episode: number;
+  /** Время последнего выбора серии — для TTL и сортировки. */
+  updatedAt: number;
+  /** Просмотренные серии по сезонам: { "1": [1, 2, 3] }. */
+  watched: Record<string, number[]>;
+}
+
+export type IWatchProgressMap = Record<string, IWatchProgress>;
+
 export interface IFiltersData {
   genres: Genre[];
 }
@@ -91,6 +103,7 @@ export interface IFirebaseUserData {
   lastSearchList?: Array<{ id: number; value: string }>;
   lastViews?: IFilmEntity[];
   skippedIds?: number[];
+  watchProgress?: IWatchProgressMap;
 }
 
 export interface IInitializedUserData {
@@ -104,6 +117,7 @@ export interface IInitializedUserData {
   lastSearchList: Array<{ id: number; value: string }>;
   lastViews: IFilmEntity[];
   skippedIds: Set<number>;
+  watchProgress: IWatchProgressMap;
 }
 
 export interface IUserListsStoreState {

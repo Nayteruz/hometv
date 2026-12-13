@@ -27,7 +27,10 @@
           :class="{ active: option.value === modelValue }"
           @click="choose(option.value)"
         >
-          {{ option.label }}
+          <span class="select__drop-text">{{ option.label }}</span>
+          <span v-if="option.hint" class="select__drop-hint">
+            {{ option.hint }}
+          </span>
         </button>
       </template>
     </div>
@@ -41,6 +44,8 @@
     value: V;
     label: string;
     group?: string;
+    /** Необязательная метка справа, например «✓» у просмотренной серии. */
+    hint?: string;
   }
 
   const props = defineProps<{
@@ -160,10 +165,26 @@
     cursor: pointer;
     font-size: 14px;
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
 
     &:hover,
     &.active {
       background: #071f3a;
     }
+  }
+
+  .select__drop-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .select__drop-hint {
+    flex-shrink: 0;
+    color: #7fdc9a;
+    font-size: 12px;
   }
 </style>

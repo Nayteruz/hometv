@@ -15,9 +15,13 @@
     </li>
   </ul>
   <template v-if="playerNum === 1">
+    <p v-if="isSeries && lastWatchedLabel" class="player-last">
+      <span class="player-last__label">Последний раз смотрели:</span>
+      {{ lastWatchedLabel }}
+    </p>
     <!-- v2: все источники в одном списке -->
     <div
-      v-if="hasSeena"
+      v-if="hasSources"
       class="player-shell"
       :class="{ 'player-shell--framed': isIframeSource }"
     >
@@ -58,6 +62,15 @@
         @update:active-index="onStreamChange"
       />
 
+      <div v-if="selectedFallback && fallback" class="player-shell__embed">
+        <iframe
+          :src="fallback.url"
+          allowfullscreen
+          loading="lazy"
+          :title="fallback.label"
+        ></iframe>
+      </div>
+
       <PlayersList
         v-if="selectedKp"
         :film-id="filmId"
@@ -90,6 +103,8 @@
   import PlayersList from '@/components/PlayersList.vue';
   import FilmActionList from './FilmActionList.vue';
   import { PLAYER_LABELS, PLAYER_NAMES } from '@/components/const';
+  import { getFilmIdentity } from '@/stores/utils';
+  import { useWatchProgressStore } from '@/stores/watchProgressStore';
   import {
     streamSourceLabel,
     voiceSourceLabel,
@@ -100,6 +115,7 @@
   const STREAM_KEY = 'stream:';
   const VOICE_KEY = 'voice:';
   const KP_KEY = 'kp:';
+  const FALLBACK_KEY = 'fallback:';
 
   // Alloha работает только с Кинопоиском (v1) — для Seena-карточек её нет.
   const V2_EXCLUDED_PLAYERS: IPlayerLabel[] = [PLAYER_LABELS.Alloha];
@@ -113,6 +129,8 @@
       film?: IFilmEntity;
       showActions?: boolean;
       seenaStreams?: ISeenaStreams;
+      /** Источник, найденный по названию (Alloha), когда у Seena нет потоков. */
+      fallback?: { label: string; url: string } | null;
     }>(),
     { showActions: true },
   );
@@ -121,14 +139,15 @@
   const seriesSeasons = computed(() => props.seenaStreams?.seasons ?? []);
   const isSeries = computed(() => seriesSeasons.value.length > 0);
   const movieStreams = computed(() => props.seenaStreams?.streams ?? []);
-  const hasSeena = computed(
-    () => isSeries.value || movieStreams.value.length > 0,
+  const hasSources = computed(
+    () =>
+      isSeries.value || movieStreams.value.length > 0 || !!props.fallback,
   );
 
   // Плееры из Seena идут первыми. Плееры по Кинопоиск-ID доступны,
   // только если он есть в карточке (для источника v1 — всегда).
   const showKpPlayers = computed(
-    () => !hasSeena.value || !!props.filmId,
+    () => !hasSources.value || !!props.filmId,
   );
   const showKinovibe = computed(() => showKpPlayers.value);
 
@@ -137,6 +156,26 @@
   const voiceIndex = ref(0);
   const voiceLabel = ref('');
   const selectedKey = ref('');
+
+  // Прогресс просмотра сериала: общий для устройства и аккаунта.
+  const watchProgress = useWatchProgressStore();
+  const progressKey = computed(() =>
+    isSeries.value && props.film ? getFilmIdentity(props.film) : '',
+  );
+  const savedProgress = computed(() =>
+    watchProgress.progressFor(progressKey.value),
+  );
+  const lastWatchedLabel = computed(() => {
+    const saved = savedProgress.value;
+    return saved ? `${saved.season} сезон, ${saved.episode} серия` : '';
+  });
+  const watchedEpisodes = computed(() => {
+    const saved = savedProgress.value;
+    const season = seriesSeasons.value[seasonIndex.value];
+    if (!saved || !season) return new Set<number>();
+
+    return new Set(saved.watched[String(season.number)] ?? []);
+  });
 
   const episodes = computed(
     () => seriesSeasons.value[seasonIndex.value]?.episodes ?? [],
@@ -154,8 +193,46 @@
     episodes.value.map((episode, index) => ({
       value: index,
       label: episode.title,
+      hint: watchedEpisodes.value.has(episode.episode) ? '✓' : undefined,
     })),
   );
+
+  // При открытии сериала продолжаем с последней просмотренной серии.
+  let resumedFromProgress = false;
+  let userChoseEpisode = false;
+  const resumeFromProgress = () => {
+    if (resumedFromProgress || userChoseEpisode) return;
+
+    const saved = savedProgress.value;
+    if (!saved) return;
+
+    const seasonPos = seriesSeasons.value.findIndex(
+      (season) => season.number === saved.season,
+    );
+    if (seasonPos < 0) return;
+
+    const episodePos = seriesSeasons.value[seasonPos].episodes.findIndex(
+      (episode) => episode.episode === saved.episode,
+    );
+
+    seasonIndex.value = seasonPos;
+    episodeIndex.value = Math.max(episodePos, 0);
+    resumedFromProgress = true;
+  };
+
+  watch([seriesSeasons, savedProgress], resumeFromProgress, {
+    immediate: true,
+  });
+
+  // При переходе на другой сериал компонент переиспользуется — сбрасываем
+  // выбранный сезон/серию и продолжаем уже с прогресса нового фильма.
+  watch(progressKey, () => {
+    resumedFromProgress = false;
+    userChoseEpisode = false;
+    seasonIndex.value = 0;
+    episodeIndex.value = 0;
+    resumeFromProgress();
+  });
 
   const sourceOptions = computed(() => {
     const options: { value: string; label: string; group?: string }[] = [];
@@ -175,6 +252,14 @@
           label: streamSourceLabel(stream),
           group: 'Seena',
         });
+      });
+    }
+
+    if (props.fallback) {
+      options.push({
+        value: FALLBACK_KEY,
+        label: props.fallback.label,
+        group: 'По названию',
       });
     }
 
@@ -204,6 +289,9 @@
       ? (selectedKey.value.slice(KP_KEY.length) as IPlayerLabel)
       : null,
   );
+  const selectedFallback = computed(
+    () => !!props.fallback && selectedKey.value === FALLBACK_KEY,
+  );
 
   // Текущий источник Seena: у iframe-плееров (HDVB и плееры Кинопоиска)
   // есть свой выбор сезона/серии/озвучки, поэтому наши селекты не нужны.
@@ -220,7 +308,10 @@
   });
 
   const isIframeSource = computed(
-    () => selectedKp.value !== null || seenaSource.value?.kind === 'iframe',
+    () =>
+      selectedKp.value !== null ||
+      selectedFallback.value ||
+      seenaSource.value?.kind === 'iframe',
   );
 
   const onStreamChange = (index: number) => {
@@ -239,15 +330,28 @@
     }
   };
 
+  const rememberEpisode = () => {
+    const key = progressKey.value;
+    const season = seriesSeasons.value[seasonIndex.value];
+    const episode = season?.episodes[episodeIndex.value];
+    if (!key || !season || !episode) return;
+
+    watchProgress.setEpisode(key, season.number, episode.episode);
+  };
+
   const onEpisodeChange = (index: number) => {
+    userChoseEpisode = true;
     episodeIndex.value = index;
     syncVoice();
+    rememberEpisode();
   };
 
   const onSeasonChange = (index: number) => {
+    userChoseEpisode = true;
     seasonIndex.value = index;
     episodeIndex.value = 0;
     syncVoice();
+    rememberEpisode();
   };
 
   // Пока пользователь ничего не выбрал, показываем первый источник Seena.
@@ -392,6 +496,27 @@
   .players-empty {
     color: #b8c7e0;
     font-size: 15px;
+  }
+
+  .player-last {
+    margin: 0 0 10px;
+    color: #dbe6f5;
+    font-size: 14px;
+  }
+
+  .player-last__label {
+    color: #8fa6c8;
+  }
+
+  .player-shell__embed {
+    iframe {
+      width: 100%;
+      height: 60vh;
+      min-height: 450px;
+      border: none;
+      border-radius: 14px;
+      display: block;
+    }
   }
 
   .favorite {
