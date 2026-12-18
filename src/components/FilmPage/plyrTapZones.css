@@ -11,11 +11,22 @@
   margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 0;
   background: transparent;
+  box-shadow: none;
+  appearance: none;
   cursor: pointer;
   pointer-events: auto;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.player-tap-zone:active {
-  background: rgba(255, 255, 255, 0.06);
+.player-tap-zone:active,
+.player-tap-zone:focus,
+.player-tap-zone:focus-visible {
+  background: transparent;
+  box-shadow: none;
+  outline: none;
 }
